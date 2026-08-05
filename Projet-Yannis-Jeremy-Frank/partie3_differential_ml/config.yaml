@@ -1,0 +1,224 @@
+# =============================================================================
+# Partie 3 — Differential Machine Learning (Huge & Savine, Danske Bank, 2020)
+#
+# Source unique de vérité pour TOUS les hyperparamètres.
+# Aucun nombre magique ne doit apparaître ailleurs dans le code.
+# Les valeurs marquées [prototype] reprennent differential_ml.py à l'identique.
+# =============================================================================
+
+# Graine unique, propagée à random, numpy et torch par src/config.py.
+graine: 42
+
+# Appareil de calcul : "auto" -> cuda si disponible, sinon cpu.
+# MPS (Apple) est volontairement exclu : il ne supporte pas la float64 dont la
+# porte de validation n°5 a besoin, et sa reproductibilité est moins garantie.
+appareil: auto
+
+# -----------------------------------------------------------------------------
+# Cas de référence Black-Scholes — sert aux portes de validation
+# -----------------------------------------------------------------------------
+reference:
+  S0: 100.0
+  K: 100.0
+  T: 1.0 # en années
+  r: 0.05
+  sigma: 0.20
+  # Valeurs exactes attendues. Le tableau de l'énoncé donne le vega arrondi à
+  # 37.52 ; on retient ici sa valeur exacte, ce qui permet d'appliquer la même
+  # tolérance de 1e-4 aux trois grandeurs.
+  prix_exact: 10.4506
+  delta_exact: 0.63683
+  vega_exact: 37.5240
+
+# -----------------------------------------------------------------------------
+# Portes de validation (tests/test_validation.py)
+# -----------------------------------------------------------------------------
+validation:
+  tol_analytique: 1.0e-4 # porte 1 : formules fermées (prix, delta, vega)
+  tol_pathwise: 1.0e-5 # porte 4 : autodiff vs formule, trajectoire par trajectoire
+  tol_gradient_reseau: 1.0e-4 # porte 5 : autodiff vs différences finies centrées
+  n_trajectoires_convergence: 2000000 # portes 2 et 3
+  seuil_erreurs_types: 2.0 # convergence exigée à moins de 2 erreurs-types
+  pas_differences_finies: 1.0e-4 # porte 5 : h du quotient différentiel (en variable normalisée)
+
+# -----------------------------------------------------------------------------
+# Génération des données d'entraînement
+# -----------------------------------------------------------------------------
+# UN SEUL tirage de Monte Carlo par échantillon : le label est un estimateur
+# non biaisé mais très bruité de E[payoff | S0]. C'est volontaire et c'est le
+# coeur du sujet — ne pas moyenner plusieurs trajectoires par point.
+echantillonnage:
+  S_min: 50.0 # [prototype]
+  S_max: 150.0 # [prototype]
+  # Maturité résiduelle, pour le modèle à deux entrées de la phase 4.
+  # Strictement positive : la diffusion fait intervenir sqrt(tau), dont la
+  # dérivée explose en 0, et le delta y tend vers une fonction en escalier
+  # qu'un réseau lisse ne peut que lisser. Doit rester <= T/n_pas_max pour que
+  # le dernier rebalancement d'une couverture n'extrapole pas.
+  tau_min: 0.003968254 # 1/252, un jour de bourse
+
+# Grille d'évaluation, strictement incluse dans le domaine d'entraînement
+# pour ne pas mesurer par accident de l'extrapolation.
+evaluation:
+  S_test_min: 60.0 # [prototype]
+  S_test_max: 140.0 # [prototype]
+  n_points_test: 200 # [prototype]
+
+# -----------------------------------------------------------------------------
+# Réseau — STRICTEMENT identique pour la baseline et le twin network.
+# Seule la loss les distingue (cf. contrainte de baseline honnête).
+# -----------------------------------------------------------------------------
+reseau:
+  n_neurones: 32 # [prototype]
+  n_couches: 4 # [prototype] nombre de couches cachées
+  activation: softplus # lisse OBLIGATOIRE ; "relu" est refusé explicitement
+  # softplus | tanh | silu
+
+# -----------------------------------------------------------------------------
+# Entraînement.
+# lambda_differentiel = 0 <=> réseau classique (baseline).
+#
+# BUDGET DE CALCUL : il n'est PAS fixé a priori. Fixer le nombre d'époques
+# confondrait efficacité de données et budget de calcul — on pourrait toujours
+# objecter que le twin network ne gagne que parce qu'il s'entraîne plus
+# longtemps. Le budget est donc décidé par un arrêt anticipé sur un jeu de
+# validation TENU À PART et LUI AUSSI BRUITÉ (labels Monte Carlo, jamais la
+# formule fermée : celle-ci n'entre nulle part dans la boucle d'entraînement,
+# sous peine de fuite de données).
+#
+# Le protocole d'arrêt est rigoureusement identique pour les deux modèles :
+# même plafond, même patience, même jeu de validation, mêmes poids initiaux.
+# Chaque modèle est surveillé sur SA propre loss — sinon on jugerait le twin
+# sur un critère qui ignore la moitié de son objectif. Le nombre de pas de
+# gradient réellement consommés est journalisé et rapporté dans les CSV.
+# -----------------------------------------------------------------------------
+entrainement:
+  lambda_differentiel: 1.0 # [prototype]
+  # Le budget se compte en PAS DE GRADIENT, jamais en époques : à budget
+  # d'époques fixé, un jeu de 64 trajectoires ne recevrait que 1 pas par époque
+  # contre 52 pour un jeu de 16384. On mélangerait alors l'effet de la taille du
+  # jeu et celui du temps d'entraînement.
+  pas_max: 30000 # plafond ; l'arrêt anticipé décide du budget réel
+  pas_entre_evaluations: 100
+  patience_evaluations: 60 # soit 6000 pas sans amélioration avant arrêt
+  # CRITÈRE DE SÉLECTION, identique pour les deux modèles et indépendant du λ
+  # d'entraînement. Il ne s'agit PAS d'un hyperparamètre de la méthode.
+  # Pourquoi ne pas surveiller chaque modèle sur sa propre loss : le terme de
+  # valeur seul est un critère trop peu puissant. Mesuré à n = 1024 (205 points
+  # de validation), la baseline surveillée sur MSE(V) seule s'est vu attribuer
+  # son PIRE point de contrôle — l'écart de qualité réel est noyé sous l'erreur
+  # d'échantillonnage du plancher de bruit des payoffs. Les labels
+  # différentiels, eux, sont bien moins bruités et rendent le critère
+  # discriminant. Ce choix donne à la baseline une information qu'elle n'utilise
+  # pas pour s'entraîner : il lui est favorable, donc la comparaison en devient
+  # conservatrice.
+  lambda_validation: 1.0
+  min_delta_relatif: 0.0 # amélioration minimale pour réarmer la patience
+  fraction_validation: 0.2 # part du budget de trajectoires tenue à part
+  learning_rate: 1.0e-3 # [prototype]
+  taille_batch: 256 # [prototype] plafonné à la taille du dataset
+  optimiseur: adam
+  scheduler: none # none | cosine
+  # Moyenne mobile exponentielle des poids (Polyak-Ruppert), mise à jour à
+  # chaque pas. C'est le modèle MOYENNÉ qui est surveillé, sélectionné et
+  # retourné. Voir entrainement._maj_moyenne_mobile : sans elle, le NIVEAU de la
+  # courbe de prix ne converge pas — il erre de ±2 € autour de la bonne valeur,
+  # alors même que la forme est apprise (RMSE delta ≈ 0.013). Le moyennage
+  # remplace le recuit du pas d'apprentissage, qui exigerait de connaître
+  # d'avance la durée du run.
+  decroissance_moyenne_mobile: 0.999 # fenêtre effective ≈ 1000 pas
+
+# -----------------------------------------------------------------------------
+# Expériences (phases 2 à 4) — déclaré ici, utilisé plus tard
+# -----------------------------------------------------------------------------
+# `tailles` = BUDGET TOTAL de trajectoires simulées, entraînement ET validation
+# confondus. Le jeu de validation coûte des trajectoires lui aussi : ne pas les
+# compter reviendrait à offrir des données gratuites et viderait de son sens la
+# courbe d'efficacité.
+exp1_efficacite_donnees:
+  # 2048 ajouté au maillage du prototype : le trou 1024 -> 4096 contenait à la
+  # fois la non-monotonie du twin et le plateau du classique, c'est-à-dire la
+  # zone exacte où se mesure le gain horizontal.
+  tailles: [64, 128, 256, 512, 1024, 2048, 4096, 16384]
+  n_graines: 5
+  n_demo: 1024 # taille du dataset de la figure à trois panneaux
+  # Régime asymptotique : en dessous, les deux modèles échouent et la courbe est
+  # plate. Ajuster une loi de puissance à travers ce changement de régime ne
+  # produirait pas une pente interprétable.
+  n_min_asymptotique: 512
+  # Contrôle du confondant « budget de calcul » : on rejoue la baseline sans
+  # arrêt anticipé, au plafond d'époques, pour vérifier qu'elle ne perd pas
+  # simplement parce qu'elle s'est arrêtée trop tôt.
+  controle_budget_max: true
+
+exp2_etude_lambda:
+  # 100 et 1000 ajoutés au balayage demandé : sur [0, 10], la dégradation du
+  # niveau du prix attendue à grand λ n'apparaît PAS. Il faut aller chercher le
+  # régime où le terme de valeur devient réellement négligeable pour savoir si
+  # l'arbitrage annoncé existe ou non.
+  lambdas: [0.0, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0, 1000.0]
+  taille_dataset: 1024
+  # 20 graines et non 5 : à 5 graines, aucun effet du balayage n'atteignait la
+  # significativité hormis l'effondrement du gamma. Les tendances étaient nettes
+  # sur les médianes et les intervalles de confiance contenaient tous la valeur
+  # neutre — c'est-à-dire qu'on ne pouvait rien conclure. Le balayage se fait à
+  # budget de trajectoires fixé, les graines ne coûtent donc que du calcul.
+  n_graines: 20
+
+exp3_pnl_couverture:
+  pas_rebalancement: [12, 52, 252]
+  n_trajectoires: 10000
+  niveau_var: 0.99
+  # Budget d'entraînement du modèle à deux entrées (S0, tau). Plus élevé qu'en
+  # 1D : le domaine à couvrir est un carré, plus une droite.
+  n_entrainement: 32768
+  n_graines: 5 # graines d'entraînement du modèle, pour la dispersion du PnL
+  # Les trois stratégies partagent les MÊMES trajectoires (variables aléatoires
+  # communes) et vendent le call au MÊME prix analytique Black-Scholes. Sans
+  # cela on mélangerait erreur de pricing et erreur de couverture.
+  # Les trois fréquences sont elles aussi extraites d'une trajectoire fine
+  # commune, de pas ppcm(12, 52, 252) = 3276, pour ne différer que par la
+  # fréquence de rebalancement.
+  taille_bloc_simulation: 1000 # trajectoires par bloc, pour la mémoire
+
+# -----------------------------------------------------------------------------
+# Sorties
+# -----------------------------------------------------------------------------
+sorties:
+  dossier: resultats
+  dpi: 140 # [prototype]
+
+# -----------------------------------------------------------------------------
+# Phase 5 — montée en dimension
+# -----------------------------------------------------------------------------
+# L'argument théorique testé ici : en dimension d, un échantillon classique porte
+# UN scalaire, un échantillon différentiel en porte 1 + d. Le rapport
+# d'information croît donc avec la dimension, et c'est de là que doit venir le
+# facteur annoncé par Huge & Savine — facteur non retrouvé en 1D (rapport de
+# précision mesuré : 2.18).
+dimension:
+  # Régime 1 : cinq paramètres, formule fermée encore disponible.
+  parametres:
+    S: [50.0, 150.0]
+    K: [50.0, 150.0]
+    T: [0.25, 2.0]
+    r: [0.0, 0.10]
+    sigma: [0.05, 0.60]
+
+  # Régime 2 : panier équipondéré de sous-jacents corrélés. Aucune formule
+  # fermée n'existe pour un panier ARITHMÉTIQUE : la vérité terrain est un Monte
+  # Carlo de référence. C'est le régime où Crank-Nicolson, en O(N^d), ne tourne
+  # plus.
+  panier:
+    n_actifs: 5
+    correlation: 0.5
+    sigma: 0.20
+    K: 100.0
+    S_min: 50.0
+    S_max: 150.0
+
+  # Protocole commun aux deux régimes.
+  tailles: [512, 2048, 8192, 32768]
+  n_graines: 3
+  n_points_test: 512 # points de test tirés dans le domaine d'entraînement
+  n_trajectoires_reference: 400000 # par point de test, pour la référence du panier

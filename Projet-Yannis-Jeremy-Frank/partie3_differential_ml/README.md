@@ -1,0 +1,500 @@
+# Partie 3 — Differential Machine Learning
+
+Franck Danielou — Master MACIA, CY Cergy Paris Université.
+
+**Question traitée.** Si l'information différentielle est ce qui permet à un
+modèle de capturer la non-linéarité du prix, que se passe-t-il quand on la
+fournit directement comme label ?
+
+**Méthode.** Huge & Savine (Danske Bank, 2020), *Differential Machine Learning*.
+Le simulateur Monte Carlo étant différentiable, l'autodiff fournit pour chaque
+trajectoire non seulement un payoff mais aussi ses dérivées pathwise. Chaque
+échantillon porte donc un scalaire **et** un gradient. Architecture *twin
+network*, loss composite :
+
+```
+L = MSE(V) + λ · MSE(∇V)
+```
+
+## Installation et exécution
+
+```bash
+pip install -r requirements.txt
+python -m pytest tests/ -v -s      # les portes de validation, à lancer en premier
+```
+
+## Structure
+
+| Fichier | Rôle |
+|---|---|
+| `config.yaml` | tous les hyperparamètres — aucun nombre magique ailleurs |
+| `src/config.py` | chargement du YAML, graines, appareil de calcul |
+| `src/analytique.py` | formules fermées BS (prix, delta, vega, gamma) — vérité terrain **uniquement** |
+| `src/simulateur.py` | Monte Carlo différentiable, dérivées pathwise par autodiff |
+| `src/normalisation.py` | mise à l'échelle conjointe valeurs/gradients |
+| `src/reseau.py` | `ReseauJumeau` — sert au twin **et** à la baseline |
+| `src/entrainement.py` | boucle d'entraînement, loss composite |
+| `src/evaluation.py` | métriques ; seul endroit où la formule fermée rencontre le modèle |
+| `src/couverture.py` | couverture en delta discrète et PnL résiduel |
+| `src/dimension.py` | cinq paramètres et panier corrélé (phase 5) |
+| `src/figures.py` | génération des figures |
+| `experiences/exp*.py` | les trois expériences ; `analyse_exp*.py` relisent les CSV |
+| `experiences/exporter_dataset.py` | export du jeu de données pour le groupe |
+| `tests/test_validation.py` | les portes de validation |
+| `resultats/` | figures et CSV, versionnés |
+
+## Portes de validation
+
+Cas de référence `S = K = 100`, `T = 1`, `r = 0.05`, `σ = 0.20`.
+Aucune expérience ne doit être lancée si l'une de ces portes échoue.
+
+| # | Vérification | Résultat |
+|---|---|---|
+| 1 | formules fermées : prix `10.4506 €`, delta `0.63683`, vega `37.52` | ✅ à `1e-4` |
+| 2 | prix Monte Carlo → prix analytique sur 2 000 000 de trajectoires | ✅ `10.4479 €`, écart `0.26` erreur-type |
+| 3 | delta pathwise moyen → `0.63683` | ✅ `0.63693`, écart `0.23` erreur-type |
+| 4 | autodiff = `e^(−rT)·1_{S_T>K}·S_T/S₀`, trajectoire par trajectoire | ✅ écart max `4.4e-16` |
+| 4 bis | idem en float32, la précision réellement utilisée | ✅ écart max `2.4e-07` |
+| 5 | gradient du réseau = quotient différentiel centré sur ses sorties | ✅ écart max `4.6e-10` |
+| 5 bis | `create_graph=True` : la loss sur ∇V atteint bien les poids | ✅ contre-épreuve incluse |
+| 6a | double autodiff sur le prix BS = `Γ = φ(d₁)/(S·σ·√T)` | ✅ écart max `3.9e-17` |
+| 6b | gamma du réseau = quotient différentiel sur son propre delta | ✅ écart max `2.6e-10` |
+| 7 | dérivée pathwise en maturité → `∂V/∂T` analytique | ✅ `6.4127` vs `6.4140`, `0.20` erreur-type |
+| 8 | moteur de couverture : PnL moyen nul, écart-type en `1/√n_pas` | ✅ rapports `1.95` et `1.99` (attendu `2`) |
+| 9 | les **cinq** dérivées pathwise → les cinq Grecques fermées | ✅ `0.20` à `0.37` erreur-type |
+| 10 | panier à ρ = 1 → redonne exactement le call vanille | ✅ `10.4604 €` vs `10.4506 €`, somme des deltas = N(d₁) |
+| 10 bis | delta pathwise du panier = `wᵢ·e^(−rT)·1_{A>K}·Sᵢ(T)/Sᵢ(0)` | ✅ écart max `1.1e-16` |
+
+Deux tests complémentaires garantissent les contraintes architecturales : le
+refus explicite d'une activation `relu`, et l'identité des poids initiaux entre
+la baseline et le twin network.
+
+## Choix méthodologiques et où les lire dans le code
+
+| Point à défendre | Fichier |
+|---|---|
+| pourquoi les labels sont volontairement bruités | `src/simulateur.py`, en-tête, idée 1 |
+| ce qu'est une dérivée pathwise, pourquoi on ne la code pas | `src/simulateur.py`, en-tête idée 2 et `deriver_pathwise` |
+| pourquoi ReLU casserait la méthode | `src/reseau.py`, `ACTIVATIONS_LISSES` et le `ValueError` |
+| ce que fait `create_graph=True` | `src/reseau.py`, `ReseauJumeau.forward` ; contre-épreuve en porte 5 bis |
+| pourquoi la normalisation conditionne λ | `src/normalisation.py`, en-tête |
+| pourquoi le graphe du delta compte plus que celui du prix | figure à trois panneaux, panneau 2 ; `fraction_gamma_negatif` |
+| pourquoi λ n'a pas besoin d'être réglé finement | phase 3, saturation dès λ ≈ 0.5 |
+| pourquoi passer en dimension ne change pas la méthode | `src/dimension.py`, `echantillonner_parametres` |
+
+## Écarts assumés par rapport au prototype `differential_ml.py`
+
+Le prototype reste la référence méthodologique. Quatre corrections :
+
+1. **Initialisation partagée.** Le prototype instanciait `TwinNet()` deux fois
+   de suite : baseline et twin ne partaient pas des mêmes poids ni du même
+   ordre de batches, si bien qu'une part de l'écart mesuré était du bruit
+   d'initialisation. La graine est désormais refixée avant chaque construction
+   (`entrainement.entrainer`), et un test le vérifie.
+2. **Portabilité GPU.** `torch.exp(torch.tensor(-r*T))` créait un scalaire sur
+   CPU, incompatible avec des tenseurs sur GPU.
+3. **Validation du simulateur.** Le prototype approchait le spot de référence
+   par un intervalle `[99.999, 100.001]` et n'affichait aucune erreur-type. Le
+   spot est maintenant fixé exactement à 100 et le critère des 2 erreurs-types
+   est calculé explicitement.
+4. **Double précision pour les portes 4 et 5.** Un quotient différentiel centré
+   en float32 plafonne autour de `1e-3` d'erreur d'arrondi : la tolérance de
+   `1e-4` demandée serait inatteignable pour des raisons numériques et non
+   méthodologiques. La porte 4 bis vérifie séparément que le pipeline de
+   production, lui, tient bien `1e-5` en float32.
+
+## Règle de lecture des résultats
+
+Deux familles de métriques, à ne jamais mettre en regard l'une de l'autre.
+
+**Performance** — `rmse_prix`, `rmse_delta`, `rmse_gamma`,
+`fraction_gamma_negatif`, `gamma_min`. Ce sont elles qui vont dans les tableaux
+et les courbes de résultats.
+
+**Diagnostic** — les colonnes suffixées `_diagnostic_oracle` (`biais_prix`,
+`rmse_prix_forme`). Elles retirent un décalage estimé **sur la grille de test**,
+donc à partir de la vérité terrain : ce sont des RMSE corrigées par un oracle.
+Elles éclairent le mécanisme mais ne mesurent pas une performance atteignable.
+
+Enfin, **aucun écart n'est commenté sans son intervalle de confiance**. Les
+comparaisons passent par un bootstrap à 10 000 tirages sur les graines
+appariées, et une prédiction dont l'intervalle contient la valeur neutre est
+déclarée *non concluante*, jamais vérifiée.
+
+## Phase 2 — Expérience 1 : efficacité de données
+
+`python experiences/exp1_efficacite_donnees.py` (975 s, 105 entraînements).
+Sorties : `resultats/exp1_efficacite_donnees.csv`, `.png`, `exp1_trois_panneaux.png`.
+
+### Protocole
+
+`n` est le **budget total de trajectoires simulées**, validation comprise
+(80 / 20). Les deux modèles voient le même jeu, partent des mêmes poids,
+reçoivent les batches dans le même ordre, et sont sélectionnés par le même
+critère de validation. Seul λ diffère. Le budget de calcul est décidé par arrêt
+anticipé et compté **en pas de gradient**, jamais en époques : à budget d'époques
+fixé, n = 64 recevrait 1 pas par époque contre 52 pour n = 16384, soit un budget
+50 fois moindre — exactement le confondant qu'on cherche à écarter.
+
+### Résultats (médiane [Q1 ; Q3] sur 5 graines)
+
+| n | RMSE delta classique | RMSE delta twin | Γ<0 classique | Γ<0 twin |
+|---|---|---|---|---|
+| 64 | 0.2486 [0.2479 ; 0.2718] | 0.2320 [0.1213 ; 0.2973] | 34.0 % | 16.0 % |
+| 128 | 0.2048 [0.1955 ; 0.2051] | 0.2081 [0.1162 ; 0.2422] | 0.0 % | 16.5 % |
+| 256 | 0.2175 [0.1993 ; 0.2339] | 0.1002 [0.0805 ; 0.1014] | 0.0 % | 18.5 % |
+| 512 | 0.0897 [0.0618 ; 0.1063] | 0.0328 [0.0267 ; 0.0598] | 7.5 % | 0.0 % |
+| 1024 | 0.0513 [0.0346 ; 0.0727] | 0.0361 [0.0194 ; 0.0393] | 8.5 % | 4.5 % |
+| 2048 | 0.0502 [0.0281 ; 0.0646] | 0.0205 [0.0158 ; 0.0351] | 5.5 % | 0.0 % |
+| 4096 | 0.0487 [0.0472 ; 0.0565] | 0.0226 [0.0156 ; 0.0237] | 3.5 % | 2.0 % |
+| 16384 | 0.0252 [0.0231 ; 0.0264] | **0.0088** [0.0085 ; 0.0119] | 12.0 % | **0.0 %** |
+
+### L'écart de précision, mesuré correctement
+
+Ajustement d'une loi de puissance `RMSE = C·n^p` sur le seul régime asymptotique
+(n ≥ 512), bootstrap à 10 000 tirages sur les graines appariées :
+
+| grandeur (RMSE delta) | estimation | IC 95 % |
+|---|---|---|
+| pente classique | −0.318 | [−0.495 ; −0.053] |
+| pente twin | −0.351 | [−0.586 ; −0.162] |
+| **différence de pentes** | −0.088 | **[−0.228 ; +0.175]** |
+| **rapport de précision** | **2.18** | **[1.50 ; 2.52]** |
+| gain horizontal en trajectoires | 9.4 | [4.99 ; 254] |
+
+**Le chiffre à défendre est le rapport de précision : 2.18, IC [1.50 ; 2.52].**
+L'IC de la différence de pentes contient zéro : les deux modèles convergent à la
+même vitesse, le twin est simplement décalé — *gain constant d'un ordre de
+grandeur*, et non convergence plus rapide. C'est exactement la revendication de
+Huge & Savine et elle suffit.
+
+Le gain horizontal d'environ 10× en découle sous hypothèse de pente commune,
+mais **son intervalle de confiance n'est pas exploitable** : il vaut
+`exp(−écart_log / pente)` et la pente ajustée sur 5 points a un IC qui frôle
+zéro, ce qui fait exploser la queue haute jusqu'à 254. À citer comme ordre de
+grandeur, jamais comme mesure.
+
+> Piège évité : chercher le premier budget tabulé où le classique passe sous le
+> twin donne un chiffre faux. Sur une grille en puissances de deux ce « premier
+> budget » saute d'un facteur 2 à 8, et il est maximal là où la courbe classique
+> fait un plateau — c'est-à-dire là où elle est le plus bruitée.
+
+### Le gamma négatif, critère d'utilisabilité
+
+Un gamma négatif sur un call est une impossibilité financière : le prix d'un
+call est convexe en S. Un desk rejette le modèle sur ce seul constat, quelle que
+soit la RMSE, parce qu'il prescrit de vendre du sous-jacent quand le marché
+monte.
+
+**Au plus gros budget (n = 16384) : le twin est à 0 % avec un IQR [0 ; 0] et
+γ_min = +0.0008 ; le classique est à 12 % avec un IQR [1.5 % ; 13 %] et
+γ_min = −0.0031.** C'est le résultat le plus fort de la phase 2.
+
+Deux réserves qui interdisent d'en faire une courbe décroissante :
+
+- **Aucune des deux courbes n'est monotone**, et le twin est *pire* que le
+  classique à n = 128 et 256.
+- À ces petites tailles, le réseau classique est si sous-ajusté qu'il est quasi
+  affine : son gamma est proche de zéro **par défaut d'apprentissage**, pas par
+  correction. « Γ<0 = 0 % » y signifie « le modèle n'a rien appris », pas « le
+  modèle est sain ». La métrique n'est interprétable que dans le régime convergé.
+
+### Trois réserves à énoncer
+
+1. **Le facteur 100 à 1000 annoncé n'est pas reproduit en 1D.** Le gain mesuré
+   est un rapport de précision de 2.2, soit un ordre de grandeur en nombre de
+   trajectoires. C'est cohérent : avec une seule variable d'entrée, un réseau
+   classique interpole déjà correctement. Les ordres de grandeur de Huge &
+   Savine viennent de problèmes à 7 dimensions et plus. C'est l'objet de la
+   phase 5.
+2. **En dessous de n = 256, les deux modèles échouent** et leurs intervalles
+   inter-quartiles se recouvrent : l'avantage du twin n'est pas établi dans ce
+   régime.
+3. **Le plancher statistique du niveau n'est ni établi ni exclu.** Le biais
+   résiduel décroît avec une pente de −0.401, IC [−0.945 ; −0.103]. L'intervalle
+   contient le −0.5 attendu si l'on avait atteint le plancher `σ_payoff/√n`,
+   mais il contient aussi −0.1 et −0.9 : le test n'a aucune puissance. Ne pas
+   pouvoir exclure le plancher n'est pas l'avoir établi.
+
+### Le contrôle qui répond à l'objection du budget de calcul
+
+Un troisième run rejoue la baseline **sans arrêt anticipé**, au plafond de
+30 000 pas. Résultat : sur les 5 graines et pour tout n ≤ 4096, il retourne
+**exactement le même modèle** que la version arrêtée tôt — le meilleur point de
+contrôle en validation ne bouge pas si l'on entraîne 3 à 8 fois plus longtemps.
+À n = 16384, le gain est marginal (0.0231 contre 0.0252). Le twin ne gagne donc
+pas parce qu'il s'entraînerait plus longtemps ; il consomme d'ailleurs entre
+1.3× et 2.3× plus de pas que la baseline, et celle-ci ne tire rien de ce
+supplément.
+
+## Deux enseignements méthodologiques de la phase 2
+
+Ils ont demandé une correction du protocole et méritent d'être défendus à l'oral.
+
+**1. L'erreur de prix du twin est un décalage vertical, pas une erreur de forme.**
+Mesuré époque par époque : `RMSE prix ≈ |biais prix|`, la courbe entière flottant
+entre −1.5 € et +2.5 € pendant que la RMSE delta restait à 0.013. Le terme
+différentiel contraint la pente ∂V/∂S ; la constante d'intégration n'est vue que
+par le terme de valeur, noyé dans le bruit des payoffs, et exécute une marche
+aléatoire de pas proportionnel au learning rate. Cette marche étant **non
+biaisée**, on l'estime en moyennant les poids (Polyak-Ruppert, EMA de fenêtre
+1000 pas). C'est pourquoi les métriques rapportent `rmse_prix`, `biais_prix` et
+`rmse_prix_forme` séparément.
+
+**2. Un critère d'arrêt fondé sur le seul prix est trop peu puissant.** À
+n = 1024 (205 points de validation), la baseline surveillée sur `MSE(V)` seule
+s'est vu attribuer son **pire** point de contrôle : l'écart de qualité réel est
+noyé sous l'erreur d'échantillonnage du plancher de bruit des payoffs. Le critère
+de sélection est donc la loss composite, **identique pour les deux modèles**. Il
+donne à la baseline une information qu'elle n'utilise pas pour s'entraîner, ce
+qui rend la comparaison conservatrice.
+
+## Phase 3 — Expérience 2 : l'effet de λ
+
+`python experiences/exp2_etude_lambda.py` puis `analyse_exp2.py`.
+Budget fixé à 1024 trajectoires, λ ∈ {0, 0.1, 0.5, 1, 2, 5, 10, 100, 1000},
+**20 graines**. Les valeurs 100 et 1000 ont été ajoutées au balayage demandé
+parce que sur [0, 10] la dégradation attendue à grand λ n'apparaissait pas.
+
+Le nombre de graines est passé de 5 à 20 après un premier run : à 5 graines,
+aucun effet n'atteignait la significativité hormis l'effondrement du gamma. Les
+tendances étaient nettes sur les médianes et tous les intervalles de confiance
+contenaient la valeur neutre — c'est-à-dire qu'on ne pouvait rien conclure. Le
+balayage étant à budget de trajectoires fixé, les graines ne coûtent que du
+calcul.
+
+### Les quatre prédictions, posées avant de voir les résultats
+
+| # | prédiction | effet mesuré (IC 95 %) | verdict |
+|---|---|---|---|
+| P1 | `biais_prix` **se dégrade** quand λ augmente | λ=0→10 : ×0.82 [0.54 ; 1.43]<br>λ=10→1000 : ×1.35 [0.89 ; 2.66] | **non concluante** |
+| P2 | `rmse_prix_forme` stable ou meilleure | λ=0→1000 : ×0.70 [0.53 ; 1.14] | stabilité compatible |
+| P3 | `rmse_delta` s'améliore puis plafonne | amélioration ×0.55 [0.43 ; **0.78**]<br>plateau ×1.03 [0.80 ; 1.12] | **VÉRIFIÉE** |
+| P4 | `fraction_gamma_negatif` s'effondre | λ=0→1000 : −0.195 [−0.265 ; **−0.083**]<br>22.0 % → 0.0 % | **VÉRIFIÉE** |
+
+### Ce que la phase 3 établit — et ce qu'elle infirme
+
+**P3 et P4 sont vérifiées.** La RMSE delta chute de 45 % entre λ = 0 et λ = 1,
+puis ne bouge plus. La fraction de gamma négatif passe de 22 % à 0 %.
+
+**Le diagnostic de la phase 2 n'est PAS corroboré.** Il prédisait que le niveau
+du prix se dégraderait à mesure que λ augmente, le terme de valeur pesant de
+moins en moins. Les médianes dessinent bien une courbe en U — minimum à λ = 1
+(0.379 €), remontée à 0.572 € à λ = 1000 — mais **aucune comparaison n'est
+significative**. Le diagnostic du décalage vertical conserve donc le statut
+d'explication plausible ; il ne devient pas une prédiction vérifiée. C'est à
+énoncer tel quel à la soutenance.
+
+**L'hypothèse secondaire est écartée.** On attendait que le gamma continue de
+s'assainir après que le delta a cessé de progresser — λ achèterait de la
+cohérence financière après avoir cessé d'acheter de la précision. Testé
+explicitement : au-delà de λ = 1, ni le gamma (−0.0225 [−0.0575 ; +0.0325]) ni
+le delta (+0.0011 [−0.0103 ; +0.0057]) ne bougent significativement. **Les deux
+saturent ensemble**, autour de λ ≈ 0.5 à 1.
+
+**L'arbitrage du cadrage n'est pas observé.** « λ → ∞ ignore le prix » : même à
+λ = 1000, où le terme de valeur pèse un millième, la RMSE prix ne passe que de
+0.898 € à 0.888 €. La normalisation rend les deux termes d'ordre 1 et la
+sélection du point de contrôle se fait sur la loss composite ; il faudrait un λ
+bien plus extrême, ou retirer la sélection, pour voir le niveau décrocher.
+
+### Le résultat pratique
+
+**La méthode est insensible à λ sur trois ordres de grandeur, dès lors que
+λ ≳ 0.5.** Il n'y a pas de réglage fin à faire : le λ = 1 du prototype est aussi
+bon que n'importe quel autre choix dans [0.5, 1000]. Ce qui compte est de
+*mettre* un terme différentiel, pas de le doser.
+
+### Contrôle de reproductibilité
+
+λ = 0 doit reproduire exactement la baseline de l'expérience 1. Le contrôle est
+automatique et **bloquant** (`controler_lambda_zero`, `AssertionError` au-delà de
+1e-12) : **écart mesuré 0.000e+00** sur les 20 graines. Les deux chemins
+d'entraînement sont bien un seul et même code.
+
+## Phase 4 — Expérience 3 : PnL de couverture (le test métier)
+
+`python experiences/exp3_pnl_couverture.py` puis `analyse_exp3.py` (179 s).
+Vendre un call, se couvrir en delta sur [0, T], mesurer le PnL résiduel sur
+10 000 trajectoires, à 12, 52 et 252 rebalancements.
+
+### Ce qui change : le modèle prend deux entrées
+
+Couvrir réclame Δ(S_t, T−t) à chaque date de rebalancement — un réseau fonction
+du seul spot, à maturité figée, ne peut pas la fournir. Le modèle prend donc
+(S₀, τ) et l'autodiff rend **deux** dérivées pathwise par trajectoire au lieu
+d'une. La méthode ne change pas d'une ligne : c'est exactement ce qui la rend
+transposable, et c'est le premier pas vers la phase 5.
+
+τ est échantillonné sur [1/252, 1] — strictement positif, parce que la diffusion
+fait intervenir √τ dont la dérivée explose en 0, et parce qu'à l'approche de
+l'échéance le delta tend vers une fonction en escalier qu'un réseau lisse ne peut
+que lisser. C'est une limite de la méthode, et elle se lit dans les résultats :
+la RMSE du delta à τ = 1/252 vaut 0.065 à 0.13 selon la graine, contre 0.006 à
+0.02 aux maturités longues.
+
+### Le protocole, et les deux contraintes qui le rendent interprétable
+
+1. **Variables aléatoires communes.** Les trois stratégies sont appliquées aux
+   mêmes trajectoires — elles-mêmes extraites d'une trajectoire fine de pas
+   ppcm(12, 52, 252) = 3276, si bien que changer de fréquence ne change QUE la
+   fréquence.
+2. **Même prix de vente.** Le call est vendu à 10.4506 € (prix analytique) dans
+   les trois cas. Sinon le PnL mélangerait erreur de pricing et erreur de
+   couverture.
+
+La stratégie « delta analytique » n'est pas un concurrent : c'est le **plancher**
+de discrétisation, celui qu'un modèle parfait subirait quand même.
+
+### Résultats (médiane [Q1 ; Q3] sur 5 graines d'entraînement)
+
+| fréquence | stratégie | écart-type du PnL (€) | VaR 99 % (€) | × plancher |
+|---|---|---|---|---|
+| 12 | analytique | 1.922 | 5.400 | ×1.00 |
+| 12 | classique | 2.087 [1.998 ; 2.129] | 5.758 | ×1.09 |
+| 12 | **twin** | **1.937** [1.937 ; 1.940] | **5.444** | **×1.01** |
+| 52 | analytique | 0.959 | 2.661 | ×1.00 |
+| 52 | classique | 1.315 [1.173 ; 1.412] | 3.420 | ×1.37 |
+| 52 | **twin** | **1.001** [0.998 ; 1.010] | **2.723** | **×1.04** |
+| 252 | analytique | 0.437 | 1.118 | ×1.00 |
+| 252 | classique | 1.036 [0.854 ; 1.142] | 2.423 | ×2.37 |
+| 252 | **twin** | **0.545** [0.544 ; 0.556] | **1.369** | **×1.25** |
+
+### Le résultat qui compte : rebalancer plus ne sauve pas un mauvais delta
+
+À 12 rebalancements les trois stratégies se valent presque — l'erreur de
+discrétisation (1.92 €) écrase tout le reste. À mesure qu'on rebalance plus, ce
+plancher s'effondre (1.92 → 0.96 → 0.44 €) et **la qualité du delta devient le
+facteur limitant**. Le réseau classique passe alors de ×1.09 à ×2.37 : à
+252 rebalancements il annule plus de la moitié du bénéfice de la fréquence.
+
+On le quantifie en isolant la part d'erreur imputable au modèle, les deux sources
+étant indépendantes : `σ_imputable = √(σ_total² − σ_plancher²)`.
+
+| fréquence | classique | twin | rapport (bootstrap apparié) |
+|---|---|---|---|
+| 12 | 0.814 € | 0.244 € | ×3.34 IC95 % [1.83 ; 3.75] |
+| 52 | 0.899 € | 0.288 € | ×3.12 IC95 % [1.58 ; 3.93] |
+| 252 | 0.939 € | 0.326 € | ×2.88 IC95 % [1.47 ; 3.53] |
+
+**L'erreur imputable au modèle est environ trois fois plus faible pour le twin,
+et son intervalle de confiance exclut 1 aux trois fréquences.** Elle est de plus
+quasi constante d'une fréquence à l'autre (0.81 → 0.94 pour le classique,
+0.24 → 0.33 pour le twin) : c'est bien une propriété du modèle et non du
+protocole de couverture, ce qui valide la décomposition par les données.
+
+### Ce qu'un desk retiendrait
+
+À 252 rebalancements, piloter la couverture par le réseau classique multiplie la
+**VaR 99 % par 2.2** (1.118 → 2.423 €) là où le twin la multiplie par 1.22
+(→ 1.369 €). C'est la traduction financière directe des gammas négatifs de la
+phase 2.
+
+Réserve à énoncer : les deux réseaux restent au-dessus du plancher analytique.
+Le twin ne rend pas la couverture parfaite, il en réduit la dégradation.
+
+## Phase 5 — Expérience 4 : montée en dimension
+
+`python experiences/exp4_dimension.py` (377 s), `controle_capacite.py` (775 s),
+puis `analyse_exp4.py`.
+
+Deux régimes, tous deux en dimension 5 :
+
+1. **Cinq paramètres** (S, K, T, r, σ) — la formule fermée reste disponible,
+   donc la vérité terrain est exacte et les cinq dérivées pathwise sont
+   validées une par une (porte 9).
+2. **Panier de cinq sous-jacents corrélés** (ρ = 0.5, équipondéré) — il n'existe
+   **aucune formule fermée** pour un panier arithmétique. La vérité terrain est
+   un Monte Carlo de référence à 400 000 trajectoires par point de test, dont
+   l'erreur-type médiane vaut **0.018 €**, très en dessous des RMSE mesurées
+   (0.26 à 3.4 €) : elle ne noie pas le signal. C'est le régime où
+   Crank-Nicolson, en O(N^d), ne tourne plus.
+
+Le protocole d'entraînement est inchangé depuis la phase 2. Seule la dimension
+des entrées change.
+
+### L'hypothèse testée — et réfutée
+
+La phase 2 n'avait pas reproduit le facteur 100 à 1000 annoncé par Huge &
+Savine (rapport de précision mesuré : ×2.18). L'explication avancée était un
+argument d'information : en dimension d, un échantillon différentiel porte
+1 + d nombres au lieu de 1, donc l'avantage devrait **croître** avec d.
+
+| régime | rapport de précision | IC 95 % |
+|---|---|---|
+| 1 dimension (spot seul) | ×2.18 | [1.50 ; 2.52] |
+| cinq paramètres (d = 5) | ×1.24 | [0.99 ; 1.36] |
+| — idem, réseau élargi ×4 | ×1.29 | [1.18 ; 1.36] |
+| panier de cinq actifs (d = 5) | ×1.30 | [1.26 ; 1.38] |
+| — idem, réseau élargi ×4 | ×1.37 | [1.30 ; 1.48] |
+
+**Les intervalles excluent la valeur 1D par le bas : le gain mesuré DÉCROÎT
+quand la dimension monte.** L'hypothèse est réfutée par la mesure, et il faut
+l'écrire ainsi.
+
+### Le contrôle qui écarte l'explication facile
+
+Le réseau était resté à 4 × 32 neurones depuis la phase 1 — très surdimensionné
+pour une fonction lisse d'une variable, possiblement limitant pour une surface à
+cinq entrées. Si les deux modèles butaient sur le même plafond d'approximation,
+leurs erreurs se rejoindraient quelle que soit la qualité des labels et le
+rapport se comprimerait mécaniquement : on mesurerait une limite d'architecture
+en croyant mesurer une propriété de la méthode.
+
+`controle_capacite.py` rejoue la phase à 128 neurones par couche, tout le reste
+identique. Les rapports montent à peine (1.24 → 1.29 et 1.30 → 1.37) et restent
+loin du 2.18 de la 1D. **La décroissance n'est pas un artefact de capacité.**
+
+Le contrôle a en revanche corrigé une anomalie : à n = 2048 sur les cinq
+paramètres, le run nominal donnait ×0.59 — le twin *derrière* la baseline. Avec
+le réseau élargi ce point redevient ×1.30. C'était une instabilité
+d'entraînement à 32 neurones, pas un résultat.
+
+### Ce que ce résultat dit, et ce qu'il ne dit pas
+
+**Il ne dit pas que la méthode ne sert à rien.** Le twin network gagne dans les
+deux régimes, à presque tous les budgets, et son avantage est significatif
+(les IC excluent 1, sauf de justesse pour les cinq paramètres au réseau
+nominal). Sur le panier — le régime le plus réaliste, celui sans formule fermée —
+le gain est de ×1.30 à ×1.37, et les courbes ne se croisent jamais.
+
+**Il dit que notre montée en dimension ne reproduit pas l'effet annoncé.**
+Quatre réserves à énoncer avec le résultat :
+
+1. **La dimension ne monte qu'à 5.** Les ordres de grandeur de Huge & Savine
+   portent sur des produits en dimension bien supérieure et path-dependent.
+   Rien ici ne dit ce qui se passe à d = 20.
+2. **Trois graines seulement** en phase 5, contre cinq en phase 2.
+3. **Comparer un « rapport de précision » entre régimes** suppose que cette
+   grandeur soit comparable d'un problème à l'autre. Les trois problèmes n'ont
+   pas la même difficulté intrinsèque ; c'est une hypothèse de lecture, pas un
+   fait.
+4. **Les budgets testés sont peut-être pré-asymptotiques** en dimension 5 : les
+   RMSE y sont encore élevées (0.044 sur le delta contre 0.0088 en 1D), et le
+   régime où le gain s'exprimerait pourrait commencer plus loin.
+
+## Synthèse des cinq phases
+
+| Question | Réponse mesurée |
+|---|---|
+| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.18 [1.50 ; 2.52] en 1D, ×1.3 en dimension 5 |
+| Converge-t-il plus vite ? | Non — pentes indistinguables, gain constant |
+| Le facteur 100 à 1000 est-il reproduit ? | Non, ni en 1D ni en dimension 5 |
+| Le gain croît-il avec la dimension ? | Non — il décroît, y compris à capacité quadruplée |
+| λ demande-t-il un réglage fin ? | Non — insensible sur trois ordres de grandeur dès λ ≳ 0.5 |
+| Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif contre 12 % pour la baseline |
+| Cela change-t-il quelque chose en couverture ? | Oui : erreur imputable au modèle ÷3, VaR 99 % 1.37 € contre 2.42 € |
+
+**Le résultat le plus solide de la partie 3 n'est pas l'efficacité de données —
+c'est la qualité des Grecques et sa traduction en couverture.**
+
+## État d'avancement
+
+- [x] **Phase 1 — socle** : modules + portes de validation (16 tests au vert)
+- [x] **Phase 2 — expérience 1** : efficacité de données
+- [x] **Phase 3 — expérience 2** : effet de λ
+- [x] **Phase 4 — expérience 3** : PnL de couverture
+- [x] **Phase 5 — expérience 4** : montée en dimension + contrôle de capacité
+- [ ] Phase 3 — expérience 2 : étude de λ
+- [ ] Phase 4 — expérience 3 : PnL de couverture
+- [ ] Phase 5 — extension multi-paramètres et panier
