@@ -80,17 +80,22 @@ def points_test_parametres(cfg, generateur_, dispositif):
     }
 
 
-def points_test_panier(cfg, generateur_, dispositif, sortie: Path):
+def points_test_panier(cfg, generateur_, dispositif, sortie: Path,
+                       nom_cache: str = "exp4_reference_panier.csv"):
     """Points de test du panier + vérité terrain Monte Carlo, mise en cache.
 
     La référence coûte cher ; on l'écrit sur disque pour qu'une ré-analyse ne la
     recalcule pas, et pour qu'elle soit partageable et vérifiable.
+
+    `nom_cache` est paramétrable parce que la référence dépend de la corrélation :
+    le balayage en ρ (exp5) a besoin d'un fichier par valeur de ρ, sous peine de
+    relire silencieusement la référence d'un autre panier.
     """
     par = cfg["dimension"]["panier"]
     d = int(par["n_actifs"])
     m = int(cfg["dimension"]["n_points_test"])
     n_ref = int(cfg["dimension"]["n_trajectoires_reference"])
-    cache = sortie / "exp4_reference_panier.csv"
+    cache = sortie / nom_cache
 
     if cache.exists():
         brut = np.loadtxt(cache, delimiter=",", skiprows=1)

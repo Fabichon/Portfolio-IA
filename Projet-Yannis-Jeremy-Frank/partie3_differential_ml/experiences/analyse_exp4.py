@@ -67,7 +67,12 @@ def rapport_precision(tailles, mat_a, mat_b, n_tirages=N_BOOTSTRAP):
         diff_pentes.append(pb - pa)
     q = lambda x: (float(np.median(x)), float(np.percentile(x, 2.5)),  # noqa: E731
                    float(np.percentile(x, 97.5)))
-    return q(np.array(rapports)), q(np.array(gains)), q(np.array(diff_pentes))
+    # Les TIRAGES bruts du rapport sont rendus en plus des quantiles : comparer
+    # deux régimes exige de comparer leurs distributions, pas de regarder si
+    # l'intervalle de l'un contient la valeur ponctuelle de l'autre — ce dernier
+    # test ignore l'incertitude de la valeur de référence.
+    return (q(np.array(rapports)), q(np.array(gains)), q(np.array(diff_pentes)),
+            np.array(rapports))
 
 
 def charger(chemin, cle_regime="regime"):
@@ -123,7 +128,8 @@ def main() -> None:
 
     # --- La comparaison qui répond à la question de la phase ----------------
     print("\n=== Le gain croît-il avec la dimension ? ===")
-    print(f"{'régime':>28} | {'rapport de précision':>28} | {'gain horizontal':>26}")
+    print(f"{'régime':>28} | {'rapport de précision':>28} | {'gain horizontal':>26} | "
+          f"graines")
 
     resultats = {}
     # Le point 1D vient de l'expérience 1, sur son propre régime asymptotique.
@@ -152,63 +158,93 @@ def main() -> None:
                 tailles, mat(donnees_c, regime, tailles, "classique"),
                 mat(donnees_c, regime, tailles, "twin"))
 
+    # « ×4 » désigne la LARGEUR (32 -> 128 neurones), soit ×16 le nombre de poids
+    # par couche cachée. Écrire « ×4 » sans préciser laisse croire à un contrôle
+    # quatre fois plus faible qu'il ne l'est.
     noms = {
         "1d": "1 dimension (spot seul)",
         **etiquettes,
-        "parametres_large": "  idem, réseau élargi ×4",
-        "panier_large": "  idem, réseau élargi ×4",
+        "parametres_large": "  idem, largeur ×4 (poids ×16)",
+        "panier_large": "  idem, largeur ×4 (poids ×16)",
     }
+    # Le nombre de graines conditionne la couverture des intervalles : un
+    # bootstrap sur peu de graines produit des percentiles qui ne valent guère
+    # mieux que le minimum et le maximum observés. On l'affiche donc dans le
+    # tableau, à côté de chaque intervalle qu'il détermine.
+    graines_par_cle = {
+        "1d": len(donnees_1d[("1d", tailles_1d[0], "twin")]),
+        **{r: len(donnees[(r, tailles[0], "twin")]) for r in regimes},
+    }
+    if chemin_controle.exists():
+        graines_par_cle.update(
+            {f"{r}_large": len(donnees_c[(r, tailles[0], "twin")]) for r in regimes})
+
     ordre = ["1d"]
     for regime in regimes:
         ordre.append(regime)
         if f"{regime}_large" in resultats:
             ordre.append(f"{regime}_large")
     for cle in ordre:
-        (r, rb, rh), (g, gb, gh), _ = resultats[cle]
+        (r, rb, rh), (g, gb, gh), _, _ = resultats[cle]
         print(f"{noms[cle]:>28} | ×{r:5.2f} IC95% [{rb:5.2f} ; {rh:5.2f}] | "
-              f"×{g:6.1f} [{gb:5.1f} ; {gh:7.1f}]")
+              f"×{g:6.1f} [{gb:5.1f} ; {gh:7.1f}] | "
+              f"{graines_par_cle[cle]:2d} graines")
 
     print("\n  Lecture : le rapport de précision est la grandeur bien déterminée ;")
     print("  le gain horizontal en découle sous hypothèse de pente commune et son")
     print("  intervalle explose dès que la pente ajustée frôle zéro.")
 
-    # Le verdict doit distinguer le SENS de l'écart. Un intervalle qui exclut la
-    # valeur 1D par le BAS établit une décroissance, donc réfute l'hypothèse —
-    # ne tester que l'exclusion reviendrait à annoncer une croissance là où l'on
-    # mesure exactement le contraire.
+    # LE TEST. Deux exigences, chacune correspondant à une faute déjà commise
+    # dans ce projet et corrigée (cf. RAPPORT §6, points 5 et 9) :
+    #
+    #   1. le SENS de l'écart compte. Un intervalle qui exclut la valeur 1D par
+    #      le bas établit une DÉcroissance, donc réfute l'hypothèse : ne tester
+    #      que l'exclusion annoncerait une croissance là où l'on mesure le
+    #      contraire ;
+    #   2. la valeur 1D n'est pas une constante. Elle est mesurée sur 5 graines
+    #      et porte sa propre incertitude. Comparer l'IC d'un régime à son
+    #      ESTIMATION PONCTUELLE traite la référence comme exacte et surestime
+    #      la significativité. On compare donc les deux DISTRIBUTIONS, par
+    #      différence des tirages bootstrap — les deux expériences étant
+    #      indépendantes, leurs rééchantillonnages le sont aussi.
     r_1d = resultats["1d"][0][0]
-    for regime in regimes:
-        r_d, ic_bas, ic_haut = resultats[regime][0]
-        print(f"\n  {etiquettes[regime]} : rapport ×{r_d:.2f} "
-              f"IC95% [{ic_bas:.2f} ; {ic_haut:.2f}] contre ×{r_1d:.2f} en 1D.")
-        if ic_bas <= r_1d <= ic_haut:
-            print("    L'IC CONTIENT la valeur 1D -> aucun effet de la dimension "
-                  "n'est établi.")
-        elif r_d > r_1d:
-            print("    L'IC EXCLUT la valeur 1D par le HAUT -> le gain CROÎT avec "
-                  "la dimension : hypothèse vérifiée.")
+    tirages_1d = resultats["1d"][3]
+
+    def verdict(cle, nom):
+        r_d, ic_bas, ic_haut = resultats[cle][0]
+        difference = tirages_1d - resultats[cle][3]
+        d, d_bas, d_haut = (float(np.median(difference)),
+                            float(np.percentile(difference, 2.5)),
+                            float(np.percentile(difference, 97.5)))
+        print(f"    {nom} : ×{r_d:.2f} IC95% [{ic_bas:.2f} ; {ic_haut:.2f}]")
+        print(f"      écart au régime 1D (distributions comparées) : "
+              f"{d:+.2f}  IC95% [{d_bas:+.2f} ; {d_haut:+.2f}]")
+        if d_bas <= 0.0 <= d_haut:
+            print("      -> l'IC de l'écart contient zéro : aucun effet de la "
+                  "dimension n'est établi.")
+        elif d < 0.0:
+            print("      -> le gain CROÎT avec la dimension : hypothèse vérifiée.")
         else:
-            print("    L'IC EXCLUT la valeur 1D par le BAS -> le gain DÉCROÎT avec "
-                  "la dimension.\n    L'hypothèse avancée en phase 2 pour expliquer "
-                  "l'absence du facteur 100-1000\n    est RÉFUTÉE par cette mesure.")
+            print("      -> le gain DÉCROÎT avec la dimension. L'hypothèse avancée "
+                  "en phase 2 pour\n         expliquer l'absence du facteur "
+                  "100-1000 est RÉFUTÉE par cette mesure.")
+        return d_bas > 0.0
+
+    for regime in regimes:
+        print(f"\n  {etiquettes[regime]} — contre ×{r_1d:.2f} en 1D :")
+        decroissance = verdict(regime, "nominal (32 neurones)")
 
         cle_large = f"{regime}_large"
         if cle_large in resultats:
-            r_l, bas_l, haut_l = resultats[cle_large][0]
-            print(f"    Contrôle de capacité (réseau ×4) : ×{r_l:.2f} "
-                  f"IC95% [{bas_l:.2f} ; {haut_l:.2f}]")
-            if bas_l <= r_1d <= haut_l:
-                print("      -> avec plus de capacité, l'écart avec la 1D n'est "
-                      "plus significatif : la\n         décroissance mesurée était "
-                      "au moins en partie un artefact d'architecture.")
-            elif r_l > r_1d:
-                print("      -> avec plus de capacité, le rapport DÉPASSE la 1D : "
-                      "la mesure nominale\n         était bien un artefact de "
-                      "capacité.")
-            else:
-                print("      -> le rapport reste sous la valeur 1D même avec quatre "
-                      "fois plus de\n         neurones : la décroissance n'est PAS "
-                      "un artefact de capacité.")
+            print()
+            tenue = verdict(cle_large, "capacité ×4 en largeur (×16 en poids)")
+            if decroissance and tenue:
+                print("      -> la décroissance survit à un réseau quatre fois plus "
+                      "large : ce n'est PAS\n         un artefact de capacité.")
+            elif decroissance and not tenue:
+                print("      -> la décroissance ne survit PAS à l'élargissement : "
+                      "elle était au moins\n         en partie un artefact "
+                      "d'architecture.")
 
 
 if __name__ == "__main__":

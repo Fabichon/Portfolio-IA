@@ -38,7 +38,9 @@ python -m pytest tests/ -v -s      # les portes de validation, à lancer en prem
 | `src/couverture.py` | couverture en delta discrète et PnL résiduel |
 | `src/dimension.py` | cinq paramètres et panier corrélé (phase 5) |
 | `src/figures.py` | génération des figures |
-| `experiences/exp*.py` | les trois expériences ; `analyse_exp*.py` relisent les CSV |
+| `experiences/exp*.py` | les cinq expériences ; `analyse_exp*.py` relisent les CSV sans rien réentraîner |
+| `experiences/controle_capacite.py` | contrôle du confondant « architecture » de la phase 5 |
+| `experiences/exp5_correlation_panier.py` | balayage en ρ : la colinéarité des dérivées explique-t-elle la décroissance ? |
 | `experiences/exporter_dataset.py` | export du jeu de données pour le groupe |
 | `tests/test_validation.py` | les portes de validation |
 | `resultats/` | figures et CSV, versionnés |
@@ -121,6 +123,21 @@ comparaisons passent par un bootstrap à 10 000 tirages sur les graines
 appariées, et une prédiction dont l'intervalle contient la valeur neutre est
 déclarée *non concluante*, jamais vérifiée.
 
+**Deux garde-fous sur le bootstrap lui-même**, appris à nos dépens (RAPPORT §6,
+points 9 et 11) :
+
+1. *Le nombre de graines conditionne la couverture de l'intervalle.* Un bootstrap
+   sur 3 graines ne peut tirer que 10 multi-ensembles distincts : ses percentiles
+   valent en pratique le minimum et le maximum observés, et l'« IC 95 % » n'en est
+   pas un. Un intervalle qui rétrécit quand on réduit le nombre de graines est le
+   signe d'une sous-couverture, pas d'une mesure plus précise. Chaque tableau
+   affiche donc le nombre de graines à côté de ses intervalles.
+2. *Rééchantillonner les graines ne suffit pas quand la grandeur est mal
+   conditionnée.* `√(σ_total² − σ_plancher²)` amplifie le bruit relatif d'un
+   facteur `(σ_total/σ_imputable)²` ; il faut alors rééchantillonner aussi la
+   source de bruit sous-jacente — ici les trajectoires, en variables aléatoires
+   communes pour préserver l'appariement (`analyse_exp3.bootstrap_impute`).
+
 ## Phase 2 — Expérience 1 : efficacité de données
 
 `python experiences/exp1_efficacite_donnees.py` (975 s, 105 entraînements).
@@ -162,6 +179,13 @@ Ajustement d'une loi de puissance `RMSE = C·n^p` sur le seul régime asymptotiq
 | **rapport de précision** | **2.18** | **[1.50 ; 2.52]** |
 | gain horizontal en trajectoires | 9.4 | [4.99 ; 254] |
 
+Les deux autres métriques de performance, sur le même régime et la même méthode :
+
+| grandeur | rapport de précision | IC 95 % |
+|---|---|---|
+| RMSE gamma (**jamais supervisée**, cf. plus bas) | ×2.04 | [1.25 ; 2.43] |
+| RMSE prix | ×1.35 | [1.05 ; 1.77] |
+
 **Le chiffre à défendre est le rapport de précision : 2.18, IC [1.50 ; 2.52].**
 L'IC de la différence de pentes contient zéro : les deux modèles convergent à la
 même vitesse, le twin est simplement décalé — *gain constant d'un ordre de
@@ -188,7 +212,8 @@ monte.
 
 **Au plus gros budget (n = 16384) : le twin est à 0 % avec un IQR [0 ; 0] et
 γ_min = +0.0008 ; le classique est à 12 % avec un IQR [1.5 % ; 13 %] et
-γ_min = −0.0031.** C'est le résultat le plus fort de la phase 2.
+γ_min = −0.0031.** La RMSE du gamma, elle, s'améliore d'un facteur
+**×2.04 [1.25 ; 2.43]** sur le régime asymptotique.
 
 Deux réserves qui interdisent d'en faire une courbe décroissante :
 
@@ -198,6 +223,24 @@ Deux réserves qui interdisent d'en faire une courbe décroissante :
   affine : son gamma est proche de zéro **par défaut d'apprentissage**, pas par
   correction. « Γ<0 = 0 % » y signifie « le modèle n'a rien appris », pas « le
   modèle est sain ». La métrique n'est interprétable que dans le régime convergé.
+
+#### Pourquoi c'est le résultat le plus fort de la phase 2
+
+**Le gamma n'est jamais supervisé.** Les labels différentiels sont des dérivées
+*premières* (`dYdX` = `∂Y/∂S₀` pathwise). Le gamma est une dérivée *seconde du
+réseau lui-même*, calculée par double autodiff à l'évaluation seulement
+(`entrainement.predire_gamma`) ; il n'entre dans aucune loss, à aucun moment, pour
+aucun des deux modèles — `entrainement._perte_composite` ne voit que `y` et
+`dydx`.
+
+Contraindre l'ordre 1 **régularise donc la fonction entière**, y compris à des
+ordres jamais supervisés : le terme différentiel ne corrige pas une sortie, il
+restreint la classe de fonctions apprises. C'est ce qui distingue la méthode d'un
+apprentissage multi-tâche ordinaire, où chaque tête n'améliore que sa propre
+cible.
+
+*Question d'oral à préparer :* « pourquoi votre gamma s'améliore-t-il alors que
+vous n'entraînez pas dessus ? »
 
 ### Trois réserves à énoncer
 
@@ -348,17 +391,21 @@ de discrétisation, celui qu'un modèle parfait subirait quand même.
 
 ### Résultats (médiane [Q1 ; Q3] sur 5 graines d'entraînement)
 
-| fréquence | stratégie | écart-type du PnL (€) | VaR 99 % (€) | × plancher |
-|---|---|---|---|---|
-| 12 | analytique | 1.922 | 5.400 | ×1.00 |
-| 12 | classique | 2.087 [1.998 ; 2.129] | 5.758 | ×1.09 |
-| 12 | **twin** | **1.937** [1.937 ; 1.940] | **5.444** | **×1.01** |
-| 52 | analytique | 0.959 | 2.661 | ×1.00 |
-| 52 | classique | 1.315 [1.173 ; 1.412] | 3.420 | ×1.37 |
-| 52 | **twin** | **1.001** [0.998 ; 1.010] | **2.723** | **×1.04** |
-| 252 | analytique | 0.437 | 1.118 | ×1.00 |
-| 252 | classique | 1.036 [0.854 ; 1.142] | 2.423 | ×2.37 |
-| 252 | **twin** | **0.545** [0.544 ; 0.556] | **1.369** | **×1.25** |
+Les deux rapports au plancher sont donnés **séparément**. Un multiplicateur
+unique serait ambigu : celui de l'écart-type ne s'applique pas à la VaR, les deux
+distributions n'ayant pas la même forme.
+
+| fréquence | stratégie | écart-type du PnL (€) | VaR 99 % (€) | ×σ | ×VaR99 |
+|---|---|---|---|---|---|
+| 12 | analytique | 1.922 | 5.400 | ×1.00 | ×1.00 |
+| 12 | classique | 2.087 [1.998 ; 2.129] | 5.758 | ×1.09 | ×1.07 |
+| 12 | **twin** | **1.937** [1.937 ; 1.940] | **5.444** | **×1.01** | **×1.01** |
+| 52 | analytique | 0.959 | 2.661 | ×1.00 | ×1.00 |
+| 52 | classique | 1.315 [1.173 ; 1.412] | 3.420 | ×1.37 | ×1.29 |
+| 52 | **twin** | **1.001** [0.998 ; 1.010] | **2.723** | **×1.04** | **×1.02** |
+| 252 | analytique | 0.437 | 1.118 | ×1.00 | ×1.00 |
+| 252 | classique | 1.036 [0.854 ; 1.142] | 2.423 | ×2.37 | ×2.17 |
+| 252 | **twin** | **0.545** [0.544 ; 0.556] | **1.369** | **×1.25** | **×1.23** |
 
 ### Le résultat qui compte : rebalancer plus ne sauve pas un mauvais delta
 
@@ -371,17 +418,30 @@ facteur limitant**. Le réseau classique passe alors de ×1.09 à ×2.37 : à
 On le quantifie en isolant la part d'erreur imputable au modèle, les deux sources
 étant indépendantes : `σ_imputable = √(σ_total² − σ_plancher²)`.
 
-| fréquence | classique | twin | rapport (bootstrap apparié) |
-|---|---|---|---|
-| 12 | 0.814 € | 0.244 € | ×3.34 IC95 % [1.83 ; 3.75] |
-| 52 | 0.899 € | 0.288 € | ×3.12 IC95 % [1.58 ; 3.93] |
-| 252 | 0.939 € | 0.326 € | ×2.88 IC95 % [1.47 ; 3.53] |
+Cette soustraction est **mal conditionnée** quand les deux termes sont proches :
+elle amplifie le bruit relatif d'un facteur `(σ_total/σ_imputable)²`. Le
+bootstrap rééchantillonne donc les **trajectoires** (variables aléatoires
+communes aux trois stratégies, pour que σ_plancher et σ_total soient recalculés
+sur les mêmes chemins) *et* les graines d'entraînement.
+
+| fréquence | amplification | classique | twin | rapport |
+|---|---|---|---|---|
+| 12 | ×6.6 | 0.815 € [0.430 ; 1.074] | 0.248 € [0.196 ; 0.363] | ×3.24 [1.77 ; 4.25] |
+| 52 | ×2.1 | 0.900 € [0.498 ; 1.083] | 0.291 € [0.256 ; 0.337] | ×3.13 [1.58 ; 4.00] |
+| 252 | ×1.2 | 0.939 € [0.552 ; 1.145] | 0.329 € [0.312 ; 0.376] | ×2.87 [1.47 ; 3.54] |
 
 **L'erreur imputable au modèle est environ trois fois plus faible pour le twin,
-et son intervalle de confiance exclut 1 aux trois fréquences.** Elle est de plus
-quasi constante d'une fréquence à l'autre (0.81 → 0.94 pour le classique,
-0.24 → 0.33 pour le twin) : c'est bien une propriété du modèle et non du
-protocole de couverture, ce qui valide la décomposition par les données.
+et son intervalle de confiance exclut 1 aux trois fréquences.** Le rapport est
+nettement mieux déterminé que chacun de ses deux termes : le bruit de trajectoire
+se compense en partie entre numérateur et dénominateur, ce que seul
+l'appariement permet.
+
+Sur la dépendance à la fréquence, la formulation exacte est : **les intervalles
+se recouvrent tous, il n'y a aucune différence détectable entre fréquences.**
+C'est *compatible avec* — sans l'établir — une propriété du modèle indépendante
+du protocole de couverture. Une absence de différence mesurable n'est pas une
+constance démontrée, d'autant que le point à 12 rebalancements est justement le
+moins bien déterminé (±40 %, contre ±32 % à 252).
 
 ### Ce qu'un desk retiendrait
 
@@ -395,8 +455,10 @@ Le twin ne rend pas la couverture parfaite, il en réduit la dégradation.
 
 ## Phase 5 — Expérience 4 : montée en dimension
 
-`python experiences/exp4_dimension.py` (377 s), `controle_capacite.py` (775 s),
-puis `analyse_exp4.py`.
+`python experiences/exp4_dimension.py` (2815 s, 20 graines),
+`controle_capacite.py` (10 graines, réseau élargi), puis `analyse_exp4.py`.
+Le balayage de corrélation qui cherche à *expliquer* le résultat est dans
+`exp5_correlation_panier.py` (4108 s) / `analyse_exp5.py`.
 
 Deux régimes, tous deux en dimension 5 :
 
@@ -420,17 +482,32 @@ Savine (rapport de précision mesuré : ×2.18). L'explication avancée était u
 argument d'information : en dimension d, un échantillon différentiel porte
 1 + d nombres au lieu de 1, donc l'avantage devrait **croître** avec d.
 
-| régime | rapport de précision | IC 95 % |
-|---|---|---|
-| 1 dimension (spot seul) | ×2.18 | [1.50 ; 2.52] |
-| cinq paramètres (d = 5) | ×1.24 | [0.99 ; 1.36] |
-| — idem, réseau élargi ×4 | ×1.29 | [1.18 ; 1.36] |
-| panier de cinq actifs (d = 5) | ×1.30 | [1.26 ; 1.38] |
-| — idem, réseau élargi ×4 | ×1.37 | [1.30 ; 1.48] |
+| régime | rapport de précision | IC 95 % | graines |
+|---|---|---|---|
+| 1 dimension (spot seul) | ×2.18 | [1.50 ; 2.52] | 5 |
+| cinq paramètres (d = 5) | ×1.31 | [1.22 ; 1.40] | 20 |
+| panier de cinq actifs (d = 5) | ×1.33 | [1.29 ; 1.39] | 20 |
 
-**Les intervalles excluent la valeur 1D par le bas : le gain mesuré DÉCROÎT
-quand la dimension monte.** L'hypothèse est réfutée par la mesure, et il faut
-l'écrire ainsi.
+Le verdict compare les deux **distributions** bootstrap, et non l'intervalle d'un
+régime à l'estimation ponctuelle de l'autre : la valeur 1D porte sa propre
+incertitude, la traiter comme exacte surestimerait la significativité.
+
+| écart au régime 1D | estimation | IC 95 % |
+|---|---|---|
+| cinq paramètres | +0.87 | [+0.18 ; +1.22] |
+| panier | +0.84 | [+0.16 ; +1.19] |
+
+**Les deux intervalles excluent zéro par le haut : le gain mesuré DÉCROÎT quand
+la dimension monte.** L'hypothèse est réfutée par la mesure, et il faut l'écrire
+ainsi.
+
+> Cette phase a d'abord été publiée sur **3 graines**, ce qui ne veut rien dire :
+> un bootstrap sur 3 éléments ne tire que 10 multi-ensembles distincts, ses
+> percentiles valent le minimum et le maximum observés. Relancée à 20 graines,
+> l'intervalle des cinq paramètres est passé de `[0.99 ; 1.36]` — qui contenait 1,
+> donc l'absence de tout gain — à `[1.22 ; 1.40]`. Celui du panier, lui, n'a
+> presque pas bougé : les trois graines étaient tombées juste, par chance.
+> Voir RAPPORT §6, point 9.
 
 ### Le contrôle qui écarte l'explication facile
 
@@ -441,22 +518,74 @@ leurs erreurs se rejoindraient quelle que soit la qualité des labels et le
 rapport se comprimerait mécaniquement : on mesurerait une limite d'architecture
 en croyant mesurer une propriété de la méthode.
 
-`controle_capacite.py` rejoue la phase à 128 neurones par couche, tout le reste
-identique. Les rapports montent à peine (1.24 → 1.29 et 1.30 → 1.37) et restent
-loin du 2.18 de la 1D. **La décroissance n'est pas un artefact de capacité.**
+`controle_capacite.py` rejoue la phase à 128 neurones par couche — ×4 en largeur,
+**×16 en poids par couche cachée** — tout le reste identique. 10 graines : le run
+coûte environ quatre fois plus cher (7 h 36).
 
-Le contrôle a en revanche corrigé une anomalie : à n = 2048 sur les cinq
-paramètres, le run nominal donnait ×0.59 — le twin *derrière* la baseline. Avec
-le réseau élargi ce point redevient ×1.30. C'était une instabilité
-d'entraînement à 32 neurones, pas un résultat.
+| régime | nominal (32 neurones, 20 graines) | élargi (128 neurones, 10 graines) |
+|---|---|---|
+| cinq paramètres | ×1.31 [1.22 ; 1.40] | ×1.34 [1.28 ; 1.43] |
+| panier | ×1.33 [1.29 ; 1.39] | ×1.38 [1.28 ; 1.51] |
+
+Les rapports montent légèrement et restent loin du 2.18 de la 1D ; l'écart au
+régime 1D reste positif et significatif. **La décroissance n'est pas un artefact
+de capacité.** Les 160 entraînements se sont tous arrêtés par la validation.
+
+En revanche, avec le réseau élargi le rapport **croît nettement avec le budget**
+sur le panier : ×1.22, ×1.34, ×1.41, **×1.68** de n = 512 à n = 32 768, contre
+×1.28 à ×1.40 au réseau nominal. C'est un argument concret en faveur de la
+réserve n° 4 ci-dessous : nos budgets en dimension 5 sont peut-être
+pré-asymptotiques.
+
+> **Ce que le contrôle ne prouvait pas.** À n = 2048 sur les cinq paramètres, le
+> run nominal à 3 graines donnait ×0.59 — le twin *derrière* la baseline — et le
+> réseau élargi ramenait ce point à ×1.30. J'en avais conclu à une instabilité
+> d'entraînement à 32 neurones. À 20 graines, le point nominal vaut ×1.23 sans
+> qu'on touche à l'architecture : les trois graines d'origine donnaient 0.49, 1.03
+> et 1.10, et une seule tirait la médiane. Le contrôle changeait deux choses à la
+> fois. Ce qui reste vrai : **5 graines sur 20 voient encore le twin perdre à ce
+> budget** — dispersion réelle, invisible sur une médiane à trois points.
+
+### Pourquoi le gain décroît-il ? Le balayage de corrélation
+
+Écarter l'explication par la capacité ne l'explique pas pour autant.
+`exp5_correlation_panier.py` teste une hypothèse précise.
+
+**L'argument.** Le comptage qui fonde la méthode — un échantillon différentiel
+porte 1 + d nombres au lieu de 1 — suppose que les d dérivées apportent d
+informations *distinctes*. Or sur un panier équipondéré,
+`∂Y/∂Sᵢ(0) = e^(−rT)·1_{A(T)>K}·Sᵢ(T)/(d·Sᵢ(0))` : les cinq composantes partagent
+le même indicateur, et si les actifs sont corrélés, des rapports `Sᵢ(T)/Sᵢ(0)`
+très semblables. Le gradient pointe presque toujours dans la même direction et le
+contenu informationnel effectif d'un échantillon est bien inférieur à 1 + d.
+
+**Prédiction posée avant de regarder :** le rapport doit *croître* quand ρ décroît.
+
+| ρ | rapport de précision (20 graines) |
+|---|---|
+| 0.00 | ×1.41 [1.34 ; 1.49] |
+| 0.50 | ×1.33 [1.29 ; 1.39] |
+| 0.90 | ×1.25 [1.17 ; 1.33] |
+
+Différence appariée `rapport(ρ=0) − rapport(ρ=0.9)` : **+0.164 [+0.053 ; +0.275]**,
+l'intervalle exclut zéro. Les graines sont appariées entre corrélations — à graine
+fixée les spots et les Z sont identiques, seule la matrice de Cholesky change.
+**L'hypothèse est corroborée.**
+
+**Mais elle ne suffit pas.** Même décorrélé, le panier plafonne à ×1.41, loin du
+×2.18 de la 1D. En log, la corrélation rend compte de **22 % de l'écart, IC
+[8 % ; 75 %]**. Les quatre cinquièmes restants n'ont pas d'explication établie.
+
+*Réserve :* ρ change aussi la difficulté du problème (les RMSE des deux modèles
+montent avec ρ). Le rapport compare deux modèles sur le même problème, ce qui
+neutralise l'essentiel de cet effet, mais pas par construction.
 
 ### Ce que ce résultat dit, et ce qu'il ne dit pas
 
 **Il ne dit pas que la méthode ne sert à rien.** Le twin network gagne dans les
 deux régimes, à presque tous les budgets, et son avantage est significatif
-(les IC excluent 1, sauf de justesse pour les cinq paramètres au réseau
-nominal). Sur le panier — le régime le plus réaliste, celui sans formule fermée —
-le gain est de ×1.30 à ×1.37, et les courbes ne se croisent jamais.
+(les IC excluent 1 partout). Sur le panier — le régime le plus réaliste, celui
+sans formule fermée — le gain est de ×1.33, et les courbes ne se croisent jamais.
 
 **Il dit que notre montée en dimension ne reproduit pas l'effet annoncé.**
 Quatre réserves à énoncer avec le résultat :
@@ -464,29 +593,36 @@ Quatre réserves à énoncer avec le résultat :
 1. **La dimension ne monte qu'à 5.** Les ordres de grandeur de Huge & Savine
    portent sur des produits en dimension bien supérieure et path-dependent.
    Rien ici ne dit ce qui se passe à d = 20.
-2. **Trois graines seulement** en phase 5, contre cinq en phase 2.
+2. **C'est la référence 1D qui est désormais le maillon faible** : 5 graines
+   contre 20 en dimension 5. Les bornes basses de l'écart (+0.16, +0.18) lui
+   doivent presque tout.
 3. **Comparer un « rapport de précision » entre régimes** suppose que cette
    grandeur soit comparable d'un problème à l'autre. Les trois problèmes n'ont
    pas la même difficulté intrinsèque ; c'est une hypothèse de lecture, pas un
    fait.
 4. **Les budgets testés sont peut-être pré-asymptotiques** en dimension 5 : les
-   RMSE y sont encore élevées (0.044 sur le delta contre 0.0088 en 1D), et le
-   régime où le gain s'exprimerait pourrait commencer plus loin.
+   RMSE y sont encore élevées (0.048 sur le delta des cinq paramètres contre
+   0.0088 en 1D), et le régime où le gain s'exprimerait pourrait commencer plus
+   loin.
 
 ## Synthèse des cinq phases
 
 | Question | Réponse mesurée |
 |---|---|
-| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.18 [1.50 ; 2.52] en 1D, ×1.3 en dimension 5 |
+| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.18 [1.50 ; 2.52] en 1D, ×1.31 et ×1.33 en dimension 5 |
 | Converge-t-il plus vite ? | Non — pentes indistinguables, gain constant |
 | Le facteur 100 à 1000 est-il reproduit ? | Non, ni en 1D ni en dimension 5 |
-| Le gain croît-il avec la dimension ? | Non — il décroît, y compris à capacité quadruplée |
+| Le gain croît-il avec la dimension ? | Non — il décroît |
+| Pourquoi ? | Colinéarité des dérivées : 22 % [8 % ; 75 %] de l'écart. Le reste est inexpliqué |
 | λ demande-t-il un réglage fin ? | Non — insensible sur trois ordres de grandeur dès λ ≳ 0.5 |
 | Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif contre 12 % pour la baseline |
+| **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.04 [1.25 ; 2.43], et il n'entre dans aucune loss** |
 | Cela change-t-il quelque chose en couverture ? | Oui : erreur imputable au modèle ÷3, VaR 99 % 1.37 € contre 2.42 € |
 
 **Le résultat le plus solide de la partie 3 n'est pas l'efficacité de données —
-c'est la qualité des Grecques et sa traduction en couverture.**
+c'est la qualité des Grecques et sa traduction en couverture.** Et le plus
+intéressant à défendre est que cette qualité s'étend à une dérivée qu'on
+n'entraîne jamais.
 
 ## État d'avancement
 
@@ -495,6 +631,7 @@ c'est la qualité des Grecques et sa traduction en couverture.**
 - [x] **Phase 3 — expérience 2** : effet de λ
 - [x] **Phase 4 — expérience 3** : PnL de couverture
 - [x] **Phase 5 — expérience 4** : montée en dimension + contrôle de capacité
-- [ ] Phase 3 — expérience 2 : étude de λ
-- [ ] Phase 4 — expérience 3 : PnL de couverture
-- [ ] Phase 5 — extension multi-paramètres et panier
+- [x] **Relecture externe** : phase 5 relancée à 20 graines, bootstrap de la
+      phase 4 corrigé, balayage de corrélation ajouté (RAPPORT §6, points 9 à 12)
+- [ ] Phase 2 à 20 graines — c'est maintenant la référence 1D qui limite la
+      précision de la comparaison dimensionnelle

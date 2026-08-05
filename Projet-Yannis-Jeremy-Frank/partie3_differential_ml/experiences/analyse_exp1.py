@@ -140,13 +140,20 @@ def main() -> None:
     for colonne, unite in (
         ("rmse_prix", "(€)"),
         ("rmse_delta", "(sans dimension)"),
+        ("rmse_gamma", "(sans dimension) — DÉRIVÉE SECONDE, JAMAIS SUPERVISÉE"),
         ("fraction_gamma_negatif", "(fraction de la grille)"),
         ("gamma_min", "(sans dimension)"),
     ):
         tableau_avec_iqr(donnees, tailles, colonne, unite)
 
     # --- Ajustements et bootstrap -------------------------------------------
-    for colonne in ("rmse_delta", "rmse_prix"):
+    # rmse_gamma est traitée exactement comme les autres, mais elle ne dit PAS
+    # la même chose. Les labels différentiels sont des dérivées PREMIÈRES : le
+    # gamma n'apparaît dans aucune loss, à aucun moment, pour aucun des deux
+    # modèles. Un écart mesuré sur cette colonne n'est donc pas l'effet d'une
+    # supervision supplémentaire — c'est un effet de la contrainte d'ordre 1 sur
+    # la classe de fonctions apprises.
+    for colonne in ("rmse_delta", "rmse_gamma", "rmse_prix"):
         mat_cl = matrice(donnees, asympt, "classique", colonne)
         mat_tw = matrice(donnees, asympt, "twin", colonne)
         res = bootstrap_comparaison(asympt, mat_cl, mat_tw)

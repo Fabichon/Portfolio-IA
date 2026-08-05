@@ -219,6 +219,33 @@ dimension:
 
   # Protocole commun aux deux régimes.
   tailles: [512, 2048, 8192, 32768]
-  n_graines: 3
+  # 20 graines et non 3. À 3 graines, un bootstrap ne peut tirer que 10
+  # multi-ensembles distincts : les percentiles à 2.5 % et 97.5 % valent en
+  # pratique le minimum et le maximum des trois valeurs, et la couverture réelle
+  # de l'« IC 95 % » n'a rien à voir avec 95 %. Le symptôme était visible dans
+  # les chiffres eux-mêmes — l'intervalle du panier à 3 graines était PLUS ÉTROIT
+  # que celui obtenu en 1D sur 5 graines, ce qui est la signature d'une
+  # sous-couverture. Or c'est cette phase qui porte le résultat contredisant
+  # l'article : il lui faut le protocole statistique le plus solide, pas le plus
+  # faible.
+  n_graines: 20
+  # Contrôle de capacité (experiences/controle_capacite.py). Moins de graines
+  # que le run nominal : le réseau élargi coûte environ quatre fois plus cher, et
+  # c'est un contrôle de robustesse, pas le résultat rapporté. Le nombre est
+  # rapporté avec ses intervalles pour que la différence de puissance soit lisible.
+  n_graines_controle: 10
   n_points_test: 512 # points de test tirés dans le domaine d'entraînement
   n_trajectoires_reference: 400000 # par point de test, pour la référence du panier
+
+  # ---------------------------------------------------------------------------
+  # Balayage de corrélation du panier — pourquoi le gain décroît-il avec d ?
+  # ---------------------------------------------------------------------------
+  # L'argument de comptage (un échantillon différentiel porte 1 + d nombres au
+  # lieu de 1) suppose que les d dérivées apportent d informations DISTINCTES.
+  # Sur un panier fortement corrélé elles ne le sont pas : les composantes du
+  # gradient pathwise sont quasi colinéaires, le gradient pointe presque toujours
+  # dans la même direction, et le contenu informationnel effectif d'un échantillon
+  # est très inférieur à 1 + d. Si cette explication est la bonne, le rapport de
+  # précision doit CROÎTRE quand ρ décroît. Sinon elle est écartée.
+  correlations: [0.0, 0.5, 0.9]
+  n_graines_correlation: 20

@@ -1,10 +1,10 @@
 """
 Contrôle de capacité — le confondant de la phase 5.
 
-LE PROBLÈME. La phase 5 mesure un rapport de précision de ×1.24 et ×1.30 en
-dimension 5, contre ×2.18 en 1D : le gain DÉCROÎT avec la dimension, à l'inverse
-de l'hypothèse avancée en phase 2. Avant de publier ce résultat, il faut écarter
-l'explication la plus simple.
+LE PROBLÈME. La phase 5 mesure un rapport de précision de ×1.31 et ×1.33 en
+dimension 5 (20 graines), contre ×2.18 en 1D : le gain DÉCROÎT avec la dimension,
+à l'inverse de l'hypothèse avancée en phase 2. Avant de publier ce résultat, il
+faut écarter l'explication la plus simple.
 
 Le réseau est resté à 4 × 32 neurones depuis la phase 1. C'est très largement
 surdimensionné pour une fonction lisse d'une seule variable ; ça peut être
@@ -53,11 +53,16 @@ def main() -> None:
     sortie = dossier_resultats(cfg)
     largeur_nominale = cfg["reseau"]["n_neurones"]
     cfg["reseau"]["n_neurones"] = LARGEUR_CONTROLE
+    # Ce contrôle coûte environ quatre fois le run nominal : il tourne sur son
+    # propre nombre de graines, plus faible et déclaré dans le config.yaml.
+    cfg["dimension"]["n_graines"] = int(cfg["dimension"]["n_graines_controle"])
 
     print(f"Contrôle de capacité : réseau élargi de {largeur_nominale} à "
-          f"{LARGEUR_CONTROLE} neurones par couche.")
-    print("Tout le reste est inchangé — mêmes données, même arrêt anticipé, "
-          "mêmes graines.\n")
+          f"{LARGEUR_CONTROLE} neurones par couche, soit ×4 en largeur et "
+          f"×{(LARGEUR_CONTROLE // largeur_nominale) ** 2} en nombre de poids "
+          f"par couche cachée.")
+    print(f"Tout le reste est inchangé — mêmes données, même arrêt anticipé, "
+          f"mêmes graines ({cfg['dimension']['n_graines']}).\n")
     depart = time.time()
     lignes: list[dict] = []
 
