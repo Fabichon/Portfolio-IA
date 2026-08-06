@@ -16,6 +16,10 @@ network*, loss composite :
 L = MSE(V) + λ · MSE(∇V)
 ```
 
+> **Par où commencer :** `SYNTHESE.md` — deux pages, la question et cinq
+> chiffres. Le présent README est la documentation d'usage et les résultats
+> détaillés ; `RAPPORT.md` est le journal de vérification.
+
 ## Installation et exécution
 
 ```bash
