@@ -12,3 +12,6 @@ __pycache__/
 # Les CSV de synthèse et les figures, eux, restent versionnés.
 resultats/dataset_partie3_trajectoires.csv
 resultats/exp3_pnl_brut.csv
+
+# Archive de partage, reconstruite par exporter_dataset.py puis zip.
+donnees_partie3.zip
