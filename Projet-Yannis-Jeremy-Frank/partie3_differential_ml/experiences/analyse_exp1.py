@@ -179,6 +179,45 @@ def main() -> None:
             print("  -> l'IC de la différence de pentes exclut zéro : la "
                   "convergence du twin est bien plus rapide.")
 
+    # --- Le gamma, non supervisé, gagne-t-il PLUS que le delta supervisé ? ---
+    # Question qui n'a de sens que parce que le gamma n'entre dans aucune loss :
+    # si son rapport dépasse celui du delta, c'est que la contrainte d'ordre 1 ne
+    # se contente pas d'améliorer la dérivée qu'on lui donne.
+    # Les deux grandeurs viennent des MÊMES entraînements : le bootstrap doit
+    # donc être apparié — un même rééchantillonnage de graines sert aux deux —
+    # sinon on gonfle l'intervalle de la différence avec une variabilité commune
+    # aux deux termes.
+    print("\n=== Le gamma (non supervisé) gagne-t-il plus que le delta "
+          "(supervisé) ? ===")
+    mats = {g: {m: matrice(donnees, asympt, m, g) for m in ("classique", "twin")}
+            for g in ("rmse_delta", "rmse_gamma")}
+    n_graines = mats["rmse_delta"]["classique"].shape[1]
+    ecarts = []
+    for _ in range(N_BOOTSTRAP):
+        idx = np.random.randint(0, n_graines, n_graines)
+        rapport = {}
+        for g in ("rmse_delta", "rmse_gamma"):
+            a = np.median(mats[g]["classique"][:, idx], axis=1)
+            b = np.median(mats[g]["twin"][:, idx], axis=1)
+            rapport[g] = float(np.mean(np.log(a) - np.log(b)))
+        ecarts.append(np.exp(rapport["rmse_gamma"]) - np.exp(rapport["rmse_delta"]))
+    m, bas, haut = intervalle(np.array(ecarts))
+    print(f"  rapport(gamma) − rapport(delta), bootstrap apparié : {m:+.3f}  "
+          f"IC{NIVEAU:.0f}% [{bas:+.3f} ; {haut:+.3f}]")
+    if bas <= 0.0 <= haut:
+        print("  -> l'IC contient zéro : les deux rapports ne sont pas "
+              "distinguables. Le gain sur la\n     dérivée seconde est du même "
+              "ordre que sur la première, ce qui suffit déjà à montrer\n     que "
+              "la contrainte porte sur la fonction et non sur une sortie.")
+    elif m > 0:
+        print("  -> l'IC exclut zéro par le HAUT : le gain est PLUS grand sur la "
+              "dérivée seconde,\n     jamais supervisée, que sur la première, qui "
+              "l'est. La contrainte d'ordre 1 ne\n     corrige pas une sortie : "
+              "elle restreint la classe de fonctions apprises.")
+    else:
+        print("  -> l'IC exclut zéro par le BAS : le gain est plus faible sur le "
+              "gamma que sur le delta.")
+
     # --- Plancher statistique du biais de niveau (point 4 de la revue) -------
     print("\n=== Biais de niveau après moyennage : décroît-il en 1/√n ? ===")
     print("    (diagnostic oracle — voir en-tête du CSV)")
@@ -211,9 +250,23 @@ def main() -> None:
     if bas <= -0.5 <= haut:
         print("  -> l'IC contient −0.5 : le biais résiduel est COMPATIBLE avec le "
               "plancher statistique σ/√n.")
-        print("     ATTENTION à la puissance du test : l'IC est large et contient "
-              "aussi bien −0.1 que −0.9.\n     On ne peut donc pas EXCLURE le "
-              "plancher, ce qui ne revient pas à l'avoir ÉTABLI.")
+        # La mise en garde sur la puissance du test doit être CALCULÉE, pas
+        # écrite d'avance : à 5 graines l'intervalle était si large qu'il
+        # contenait −0.1 comme −0.9, et « compatible avec −0.5 » ne voulait rien
+        # dire. Ce n'est plus forcément le cas. Un avertissement récité alors
+        # qu'il est devenu faux est aussi trompeur qu'une conclusion trop forte.
+        alternatives = [a for a in (-0.1, -0.25, -0.75, -0.9) if bas <= a <= haut]
+        if alternatives:
+            print(f"     ATTENTION à la puissance du test : l'IC contient aussi "
+                  f"{', '.join(f'{a:+.2f}' for a in alternatives)}.")
+            print("     On ne peut donc pas EXCLURE le plancher, ce qui ne revient "
+                  "pas à l'avoir ÉTABLI.")
+        else:
+            print(f"     L'IC [{bas:+.3f} ; {haut:+.3f}] exclut les pentes "
+                  f"nettement différentes de −1/2 (−0.25 comme −0.75).")
+            print("     Le test a donc de la puissance ici : le biais résiduel se "
+                  "comporte comme le\n     plancher d'échantillonnage, et le "
+                  "moyennage a bien épuisé la part optimisable.")
     else:
         print("  -> l'IC EXCLUT −0.5 : il reste une composante d'optimisation "
               "non traitée par le moyennage.")

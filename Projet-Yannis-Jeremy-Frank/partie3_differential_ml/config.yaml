@@ -140,7 +140,12 @@ exp1_efficacite_donnees:
   # fois la non-monotonie du twin et le plateau du classique, c'est-à-dire la
   # zone exacte où se mesure le gain horizontal.
   tailles: [64, 128, 256, 512, 1024, 2048, 4096, 16384]
-  n_graines: 5
+  # 20 graines et non 5. Une fois la phase 5 relancée à 20 graines, c'est la
+  # référence 1D qui limitait la comparaison dimensionnelle : l'écart mesuré
+  # entre régimes devait ses bornes basses (+0.16, +0.18) presque entièrement à
+  # l'incertitude de CE point. Le rapport de précision en 1D est aussi le chiffre
+  # le plus cité du travail — il doit être le mieux déterminé, pas le moins.
+  n_graines: 20
   n_demo: 1024 # taille du dataset de la figure à trois panneaux
   # Régime asymptotique : en dessous, les deux modèles échouent et la courbe est
   # plate. Ajuster une loi de puissance à travers ce changement de régime ne

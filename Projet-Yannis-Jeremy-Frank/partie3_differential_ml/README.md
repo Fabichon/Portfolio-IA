@@ -140,7 +140,7 @@ points 9 et 11) :
 
 ## Phase 2 — Expérience 1 : efficacité de données
 
-`python experiences/exp1_efficacite_donnees.py` (975 s, 105 entraînements).
+`python experiences/exp1_efficacite_donnees.py` (4467 s, 20 graines, 420 entraînements).
 Sorties : `resultats/exp1_efficacite_donnees.csv`, `.png`, `exp1_trois_panneaux.png`.
 
 ### Protocole
@@ -153,18 +153,18 @@ anticipé et compté **en pas de gradient**, jamais en époques : à budget d'é
 fixé, n = 64 recevrait 1 pas par époque contre 52 pour n = 16384, soit un budget
 50 fois moindre — exactement le confondant qu'on cherche à écarter.
 
-### Résultats (médiane [Q1 ; Q3] sur 5 graines)
+### Résultats (médiane [Q1 ; Q3] sur 20 graines)
 
 | n | RMSE delta classique | RMSE delta twin | Γ<0 classique | Γ<0 twin |
 |---|---|---|---|---|
-| 64 | 0.2486 [0.2479 ; 0.2718] | 0.2320 [0.1213 ; 0.2973] | 34.0 % | 16.0 % |
-| 128 | 0.2048 [0.1955 ; 0.2051] | 0.2081 [0.1162 ; 0.2422] | 0.0 % | 16.5 % |
-| 256 | 0.2175 [0.1993 ; 0.2339] | 0.1002 [0.0805 ; 0.1014] | 0.0 % | 18.5 % |
-| 512 | 0.0897 [0.0618 ; 0.1063] | 0.0328 [0.0267 ; 0.0598] | 7.5 % | 0.0 % |
-| 1024 | 0.0513 [0.0346 ; 0.0727] | 0.0361 [0.0194 ; 0.0393] | 8.5 % | 4.5 % |
-| 2048 | 0.0502 [0.0281 ; 0.0646] | 0.0205 [0.0158 ; 0.0351] | 5.5 % | 0.0 % |
-| 4096 | 0.0487 [0.0472 ; 0.0565] | 0.0226 [0.0156 ; 0.0237] | 3.5 % | 2.0 % |
-| 16384 | 0.0252 [0.0231 ; 0.0264] | **0.0088** [0.0085 ; 0.0119] | 12.0 % | **0.0 %** |
+| 64 | 0.2618 [0.2237 ; 0.3681] | 0.1472 [0.1171 ; 0.2636] | 22.0 % | 14.3 % |
+| 128 | 0.2515 [0.1857 ; 0.2819] | 0.1648 [0.1157 ; 0.2334] | 11.3 % | 22.8 % |
+| 256 | 0.2084 [0.1282 ; 0.2773] | 0.1008 [0.0713 ; 0.1439] | 10.8 % | 19.3 % |
+| 512 | 0.1125 [0.0940 ; 0.1356] | 0.0527 [0.0369 ; 0.0779] | 20.3 % | 3.5 % |
+| 1024 | 0.0672 [0.0451 ; 0.0859] | 0.0367 [0.0304 ; 0.0460] | 22.0 % | 2.8 % |
+| 2048 | 0.0561 [0.0461 ; 0.0718] | 0.0275 [0.0175 ; 0.0354] | 15.0 % | **0.0 %** |
+| 4096 | 0.0494 [0.0420 ; 0.0555] | 0.0186 [0.0139 ; 0.0298] | 8.8 % | 0.5 % |
+| 16384 | 0.0225 [0.0188 ; 0.0310] | **0.0100** [0.0084 ; 0.0115] | 3.3 % | **0.0 %** |
 
 ### L'écart de précision, mesuré correctement
 
@@ -173,30 +173,31 @@ Ajustement d'une loi de puissance `RMSE = C·n^p` sur le seul régime asymptotiq
 
 | grandeur (RMSE delta) | estimation | IC 95 % |
 |---|---|---|
-| pente classique | −0.318 | [−0.495 ; −0.053] |
-| pente twin | −0.351 | [−0.586 ; −0.162] |
-| **différence de pentes** | −0.088 | **[−0.228 ; +0.175]** |
-| **rapport de précision** | **2.18** | **[1.50 ; 2.52]** |
-| gain horizontal en trajectoires | 9.4 | [4.99 ; 254] |
+| pente classique | −0.429 | [−0.495 ; −0.345] |
+| pente twin | −0.487 | [−0.559 ; −0.404] |
+| **différence de pentes** | −0.058 | **[−0.166 ; +0.043]** |
+| **rapport de précision** | **2.16** | **[1.93 ; 2.42]** |
+| gain horizontal en trajectoires | 5.4 | [4.04 ; 7.78] |
 
 Les deux autres métriques de performance, sur le même régime et la même méthode :
 
 | grandeur | rapport de précision | IC 95 % |
 |---|---|---|
-| RMSE gamma (**jamais supervisée**, cf. plus bas) | ×2.04 | [1.25 ; 2.43] |
-| RMSE prix | ×1.35 | [1.05 ; 1.77] |
+| RMSE gamma (**jamais supervisée**, cf. plus bas) | ×2.43 | [2.09 ; 2.82] |
+| RMSE prix | ×1.47 | [1.30 ; 1.67] |
 
-**Le chiffre à défendre est le rapport de précision : 2.18, IC [1.50 ; 2.52].**
+**Le chiffre à défendre est le rapport de précision : 2.16, IC [1.93 ; 2.42].**
 L'IC de la différence de pentes contient zéro : les deux modèles convergent à la
 même vitesse, le twin est simplement décalé — *gain constant d'un ordre de
 grandeur*, et non convergence plus rapide. C'est exactement la revendication de
 Huge & Savine et elle suffit.
 
-Le gain horizontal d'environ 10× en découle sous hypothèse de pente commune,
-mais **son intervalle de confiance n'est pas exploitable** : il vaut
-`exp(−écart_log / pente)` et la pente ajustée sur 5 points a un IC qui frôle
-zéro, ce qui fait exploser la queue haute jusqu'à 254. À citer comme ordre de
-grandeur, jamais comme mesure.
+Le gain horizontal en découle sous hypothèse de pente commune. À 5 graines son
+intervalle n'était pas exploitable — il vaut `exp(−écart_log / pente)`, la pente
+frôlait zéro et la queue haute explosait jusqu'à 254. À 20 graines les pentes
+sont nettes et il vaut **×5.4 [4.0 ; 7.8]** : à qualité de delta égale, le réseau
+classique demande environ cinq fois plus de trajectoires. C'est devenu une
+mesure.
 
 > Piège évité : chercher le premier budget tabulé où le classique passe sous le
 > twin donne un chiffre faux. Sur une grille en puissances de deux ce « premier
@@ -211,9 +212,15 @@ soit la RMSE, parce qu'il prescrit de vendre du sous-jacent quand le marché
 monte.
 
 **Au plus gros budget (n = 16384) : le twin est à 0 % avec un IQR [0 ; 0] et
-γ_min = +0.0008 ; le classique est à 12 % avec un IQR [1.5 % ; 13 %] et
-γ_min = −0.0031.** La RMSE du gamma, elle, s'améliore d'un facteur
-**×2.04 [1.25 ; 2.43]** sur le régime asymptotique.
+γ_min = +0.0018 ; le classique est à 3.3 % avec un IQR [0.4 % ; 12.3 %] et
+γ_min = −0.0010.** La RMSE du gamma, elle, s'améliore d'un facteur
+**×2.43 [2.09 ; 2.82]** sur le régime asymptotique.
+
+> Ce chiffre s'est **affaibli** en passant de 5 à 20 graines : j'annonçais
+> « 0 % contre 12 % », la médiane du classique n'est plus que de 3.3 %. L'écart
+> reste net (IQR du twin nul, quartile supérieur du classique à 12.3 %, et le twin
+> est à 0 % de médiane dès n = 2048) mais « 12 % » était une médiane à cinq points.
+> C'est le seul chiffre du travail que la relance ait dégradé.
 
 Deux réserves qui interdisent d'en faire une courbe décroissante :
 
@@ -239,36 +246,48 @@ restreint la classe de fonctions apprises. C'est ce qui distingue la méthode d'
 apprentissage multi-tâche ordinaire, où chaque tête n'améliore que sa propre
 cible.
 
+**Ne pas aller trop loin.** Le rapport du gamma (×2.43) dépasse celui du delta
+(×2.16), et il serait tentant d'en conclure que la méthode aide *davantage* la
+dérivée non supervisée. Les deux grandeurs venant des mêmes entraînements, on
+peut les comparer en apparié : l'écart vaut **+0.272, IC [−0.113 ; +0.631]**,
+donc **non distinguable**. Ce qui est établi, et qui suffit, c'est que le gain
+sur la dérivée seconde est du même ordre que sur la première.
+
 *Question d'oral à préparer :* « pourquoi votre gamma s'améliore-t-il alors que
 vous n'entraînez pas dessus ? »
 
 ### Trois réserves à énoncer
 
 1. **Le facteur 100 à 1000 annoncé n'est pas reproduit en 1D.** Le gain mesuré
-   est un rapport de précision de 2.2, soit un ordre de grandeur en nombre de
-   trajectoires. C'est cohérent : avec une seule variable d'entrée, un réseau
+   est un rapport de précision de 2.16 [1.93 ; 2.42], soit ×5.4 [4.0 ; 7.8] en
+   nombre de trajectoires. C'est cohérent : avec une seule variable d'entrée, un réseau
    classique interpole déjà correctement. Les ordres de grandeur de Huge &
    Savine viennent de problèmes à 7 dimensions et plus. C'est l'objet de la
    phase 5.
 2. **En dessous de n = 256, les deux modèles échouent** et leurs intervalles
    inter-quartiles se recouvrent : l'avantage du twin n'est pas établi dans ce
-   régime.
-3. **Le plancher statistique du niveau n'est ni établi ni exclu.** Le biais
-   résiduel décroît avec une pente de −0.401, IC [−0.945 ; −0.103]. L'intervalle
-   contient le −0.5 attendu si l'on avait atteint le plancher `σ_payoff/√n`,
-   mais il contient aussi −0.1 et −0.9 : le test n'a aucune puissance. Ne pas
-   pouvoir exclure le plancher n'est pas l'avoir établi.
+   régime, et sur le gamma négatif il y est même *plus mauvais* que la baseline.
+3. **Le plancher statistique du niveau est atteint** — conclusion devenue licite
+   à 20 graines. Le biais résiduel décroît avec une pente de **−0.523, IC
+   [−0.614 ; −0.378]** : l'intervalle contient le −0.5 attendu sous le plancher
+   `σ_payoff/√n` et exclut désormais −0.25 comme −0.75. À 5 graines il valait
+   −0.401 [−0.945 ; −0.103], donc « compatible avec −0.5 » ne voulait rien dire.
+   Le moyennage a bien épuisé la part optimisable du niveau.
 
 ### Le contrôle qui répond à l'objection du budget de calcul
 
 Un troisième run rejoue la baseline **sans arrêt anticipé**, au plafond de
-30 000 pas. Résultat : sur les 5 graines et pour tout n ≤ 4096, il retourne
-**exactement le même modèle** que la version arrêtée tôt — le meilleur point de
-contrôle en validation ne bouge pas si l'on entraîne 3 à 8 fois plus longtemps.
-À n = 16384, le gain est marginal (0.0231 contre 0.0252). Le twin ne gagne donc
-pas parce qu'il s'entraînerait plus longtemps ; il consomme d'ailleurs entre
-1.3× et 2.3× plus de pas que la baseline, et celle-ci ne tire rien de ce
-supplément.
+30 000 pas. Sur 20 graines, il retourne **exactement le même modèle** que la
+version arrêtée tôt dans 20/20 cas jusqu'à n = 512, 19/20 à n = 1024 et 2048,
+18/20 à n = 4096 et 15/20 à n = 16384 : le meilleur point de contrôle en
+validation ne bouge pas si l'on entraîne 2 à 4 fois plus longtemps. Au plus gros
+budget, l'effet sur la médiane est marginal et va dans le sens *défavorable* au
+twin (0.0219 au budget maximal contre 0.0225 avec arrêt anticipé, à comparer aux
+0.0100 du twin).
+
+Le twin ne gagne donc pas parce qu'il s'entraînerait plus longtemps. Il consomme
+bien plus de pas que la baseline (×1.09 à ×1.41 selon le budget), mais celle-ci
+ne tire rien du supplément qu'on lui offre.
 
 ## Deux enseignements méthodologiques de la phase 2
 
@@ -389,7 +408,7 @@ la RMSE du delta à τ = 1/252 vaut 0.065 à 0.13 selon la graine, contre 0.006 
 La stratégie « delta analytique » n'est pas un concurrent : c'est le **plancher**
 de discrétisation, celui qu'un modèle parfait subirait quand même.
 
-### Résultats (médiane [Q1 ; Q3] sur 5 graines d'entraînement)
+### Résultats (médiane [Q1 ; Q3] sur 5 graines d'entraînement, 10 000 trajectoires)
 
 Les deux rapports au plancher sont donnés **séparément**. Un multiplicateur
 unique serait ambigu : celui de l'écart-type ne s'applique pas à la VaR, les deux
@@ -478,14 +497,14 @@ des entrées change.
 ### L'hypothèse testée — et réfutée
 
 La phase 2 n'avait pas reproduit le facteur 100 à 1000 annoncé par Huge &
-Savine (rapport de précision mesuré : ×2.18). L'explication avancée était un
+Savine (rapport de précision mesuré : ×2.16). L'explication avancée était un
 argument d'information : en dimension d, un échantillon différentiel porte
 1 + d nombres au lieu de 1, donc l'avantage devrait **croître** avec d.
 
 | régime | rapport de précision | IC 95 % | graines |
 |---|---|---|---|
-| 1 dimension (spot seul) | ×2.18 | [1.50 ; 2.52] | 5 |
-| cinq paramètres (d = 5) | ×1.31 | [1.22 ; 1.40] | 20 |
+| 1 dimension (spot seul) | ×2.16 | [1.93 ; 2.42] | 20 |
+| cinq paramètres (d = 5) | ×1.31 | [1.21 ; 1.40] | 20 |
 | panier de cinq actifs (d = 5) | ×1.33 | [1.29 ; 1.39] | 20 |
 
 Le verdict compare les deux **distributions** bootstrap, et non l'intervalle d'un
@@ -494,8 +513,8 @@ incertitude, la traiter comme exacte surestimerait la significativité.
 
 | écart au régime 1D | estimation | IC 95 % |
 |---|---|---|
-| cinq paramètres | +0.87 | [+0.18 ; +1.22] |
-| panier | +0.84 | [+0.16 ; +1.19] |
+| cinq paramètres | +0.85 | [+0.60 ; +1.13] |
+| panier | +0.82 | [+0.59 ; +1.09] |
 
 **Les deux intervalles excluent zéro par le haut : le gain mesuré DÉCROÎT quand
 la dimension monte.** L'hypothèse est réfutée par la mesure, et il faut l'écrire
@@ -527,7 +546,7 @@ coûte environ quatre fois plus cher (7 h 36).
 | cinq paramètres | ×1.31 [1.22 ; 1.40] | ×1.34 [1.28 ; 1.43] |
 | panier | ×1.33 [1.29 ; 1.39] | ×1.38 [1.28 ; 1.51] |
 
-Les rapports montent légèrement et restent loin du 2.18 de la 1D ; l'écart au
+Les rapports montent légèrement et restent loin du 2.16 de la 1D ; l'écart au
 régime 1D reste positif et significatif. **La décroissance n'est pas un artefact
 de capacité.** Les 160 entraînements se sont tous arrêtés par la validation.
 
@@ -573,8 +592,8 @@ fixée les spots et les Z sont identiques, seule la matrice de Cholesky change.
 **L'hypothèse est corroborée.**
 
 **Mais elle ne suffit pas.** Même décorrélé, le panier plafonne à ×1.41, loin du
-×2.18 de la 1D. En log, la corrélation rend compte de **22 % de l'écart, IC
-[8 % ; 75 %]**. Les quatre cinquièmes restants n'ont pas d'explication établie.
+×2.16 de la 1D. En log, la corrélation rend compte de **23 % de l'écart, IC
+[8 % ; 37 %]**. Les quatre cinquièmes restants n'ont pas d'explication établie.
 
 *Réserve :* ρ change aussi la difficulté du problème (les RMSE des deux modèles
 montent avec ρ). Le rapport compare deux modèles sur le même problème, ce qui
@@ -609,14 +628,14 @@ Quatre réserves à énoncer avec le résultat :
 
 | Question | Réponse mesurée |
 |---|---|
-| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.18 [1.50 ; 2.52] en 1D, ×1.31 et ×1.33 en dimension 5 |
-| Converge-t-il plus vite ? | Non — pentes indistinguables, gain constant |
+| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.16 [1.93 ; 2.42] en 1D, ×1.31 et ×1.33 en dimension 5 |
+| Converge-t-il plus vite ? | Non — pentes indistinguables ; gain constant de ×5.4 [4.0 ; 7.8] en trajectoires |
 | Le facteur 100 à 1000 est-il reproduit ? | Non, ni en 1D ni en dimension 5 |
 | Le gain croît-il avec la dimension ? | Non — il décroît |
-| Pourquoi ? | Colinéarité des dérivées : 22 % [8 % ; 75 %] de l'écart. Le reste est inexpliqué |
+| Pourquoi ? | Colinéarité des dérivées : 23 % [8 % ; 37 %] de l'écart. Le reste est inexpliqué |
 | λ demande-t-il un réglage fin ? | Non — insensible sur trois ordres de grandeur dès λ ≳ 0.5 |
-| Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif contre 12 % pour la baseline |
-| **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.04 [1.25 ; 2.43], et il n'entre dans aucune loss** |
+| Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif, IQR [0 ; 0], contre 3.3 % [0.4 % ; 12.3 %] |
+| **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.43 [2.09 ; 2.82], et il n'entre dans aucune loss** |
 | Cela change-t-il quelque chose en couverture ? | Oui : erreur imputable au modèle ÷3, VaR 99 % 1.37 € contre 2.42 € |
 
 **Le résultat le plus solide de la partie 3 n'est pas l'efficacité de données —
@@ -633,5 +652,7 @@ n'entraîne jamais.
 - [x] **Phase 5 — expérience 4** : montée en dimension + contrôle de capacité
 - [x] **Relecture externe** : phase 5 relancée à 20 graines, bootstrap de la
       phase 4 corrigé, balayage de corrélation ajouté (RAPPORT §6, points 9 à 12)
-- [ ] Phase 2 à 20 graines — c'est maintenant la référence 1D qui limite la
-      précision de la comparaison dimensionnelle
+- [x] **Phase 2 relancée à 20 graines** : le gain horizontal devient citable
+      (×5.4 [4.0 ; 7.8]), le plancher statistique du niveau devient établi, et
+      l'écart dimensionnel passe de [+0.16 ; +1.19] à [+0.59 ; +1.09]
+- [ ] Phase 4 à plus de 5 graines d'entraînement — c'est le maillon faible actuel

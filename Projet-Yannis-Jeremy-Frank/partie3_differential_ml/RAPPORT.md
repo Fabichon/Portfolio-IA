@@ -109,7 +109,13 @@ l'écart mesuré était du bruit d'initialisation. Corrigé, et vérifié de deu
 façons : un test unitaire sur l'identité des poids initiaux, et un contrôle
 **bloquant** en phase 3 qui relit le CSV de la phase 2 et lève une
 `AssertionError` si λ = 0 ne reproduit pas la baseline à 1e-12 près. Écart
-mesuré : **0.000e+00** sur 20 graines.
+mesuré : **0.000e+00**.
+
+Ce contrôle s'est renforcé tout seul quand la phase 2 est passée à 20 graines : il
+apparie par graine, il n'en trouvait donc que 5 en commun avec la phase 3, il en
+apparie maintenant **20 sur 20**. L'écart reste exactement nul — ce qui vérifie
+aussi, incidemment, que la relance de la phase 2 a bien reproduit les mêmes
+modèles graine par graine.
 
 ---
 
@@ -179,26 +185,44 @@ ce produit.
 
 ### Phase 2 — efficacité de données (1 dimension)
 
+**Relancée à 20 graines** après la phase 5 : une fois celle-ci portée à 20
+graines, c'était la référence 1D qui limitait toute la comparaison
+dimensionnelle. C'est aussi le chiffre le plus cité du travail — il devait être
+le mieux déterminé, pas le moins.
+
 Ajustement d'une loi de puissance sur le régime asymptotique (n ≥ 512),
 bootstrap apparié :
 
-| grandeur | estimation | IC 95 % |
+| grandeur | 5 graines (avant) | **20 graines** |
 |---|---|---|
-| différence de pentes (twin − classique), RMSE delta | −0.088 | [−0.228 ; +0.175] |
-| **rapport de précision, RMSE delta** | **×2.18** | **[1.50 ; 2.52]** |
-| rapport de précision, RMSE gamma | ×2.04 | [1.25 ; 2.43] |
-| rapport de précision, RMSE prix | ×1.35 | [1.05 ; 1.77] |
-| gain horizontal en trajectoires (delta) | ×9.4 | [5.0 ; 254] |
+| pente classique | −0.318 [−0.495 ; −0.053] | −0.429 [−0.495 ; −0.345] |
+| pente twin | −0.351 [−0.586 ; −0.162] | −0.487 [−0.559 ; −0.404] |
+| différence de pentes | −0.088 [−0.228 ; +0.175] | −0.058 [−0.166 ; +0.043] |
+| **rapport de précision, RMSE delta** | ×2.18 [1.50 ; 2.52] | **×2.16 [1.93 ; 2.42]** |
+| rapport de précision, RMSE gamma | ×2.04 [1.25 ; 2.43] | ×2.43 [2.09 ; 2.82] |
+| rapport de précision, RMSE prix | ×1.35 [1.05 ; 1.77] | ×1.47 [1.30 ; 1.67] |
+| gain horizontal en trajectoires | ×9.4 [5.0 ; **254**] | **×5.4 [4.0 ; 7.8]** |
 
-L'IC de la différence de pentes contient zéro : **les deux modèles convergent à
-la même vitesse**, le twin est simplement décalé. Gain constant d'un ordre de
-grandeur, et non convergence plus rapide.
+L'estimation centrale du rapport de précision n'a pratiquement pas bougé
+(2.18 → 2.16) : elle était juste. C'est sa **précision** qui change — l'intervalle
+passe d'une largeur de 1.02 à 0.49.
 
-Le gain horizontal est à citer comme ordre de grandeur seulement : il vaut
-`exp(−écart_log / pente)` et la pente ajustée sur cinq points a un IC qui frôle
-zéro, ce qui fait exploser la queue haute jusqu'à 254.
+L'IC de la différence de pentes contient toujours zéro : **les deux modèles
+convergent à la même vitesse**, le twin est simplement décalé. Gain constant, et
+non convergence plus rapide. Le résultat est maintenant obtenu avec des pentes
+bien déterminées (±0.08 au lieu de ±0.22), donc pour une bonne raison et non par
+manque de puissance — ce qui n'était pas acquis : un IC contenant zéro parce que
+la mesure est floue et un IC contenant zéro parce que l'effet est nul se
+ressemblent beaucoup sur le papier.
 
-**Le facteur 100 à 1000 annoncé n'est pas reproduit.**
+**Le gain horizontal devient citable.** À 5 graines il valait ×9.4 avec une queue
+haute à 254, parce qu'il se calcule en `exp(−écart_log / pente)` et que la pente
+ajustée frôlait zéro. Les pentes étant maintenant nettes, il vaut **×5.4 [4.0 ;
+7.8]** : à qualité de delta égale, le réseau classique demande environ cinq fois
+plus de trajectoires. C'est une mesure, plus un ordre de grandeur.
+
+**Le facteur 100 à 1000 annoncé n'est pas reproduit** — et l'écart avec l'article
+n'est plus imputable à notre imprécision.
 
 ### Gamma négatif — critère d'utilisabilité
 
@@ -206,14 +230,25 @@ Un gamma négatif sur un call est une impossibilité financière : le prix est
 convexe en S. Un desk rejette le modèle sur ce seul constat, quelle que soit sa
 RMSE, parce qu'il prescrit de vendre du sous-jacent quand le marché monte.
 
-À n = 16 384 : **twin 0 % avec IQR [0 ; 0] et γ_min = +0.0008 ; classique 12 %
-avec IQR [1.5 % ; 13 %] et γ_min = −0.0031.**
+À n = 16 384 : **twin 0 % avec IQR [0 ; 0] et γ_min = +0.0018 ; classique 3.3 %
+avec IQR [0.4 % ; 12.3 %] et γ_min = −0.0010.**
+
+**Ce chiffre s'est affaibli en passant à 20 graines** et il faut le dire : à
+5 graines j'annonçais « 0 % contre 12 % », la médiane du classique n'est plus
+que de 3.3 %. L'écart reste net — le twin est à zéro avec un IQR nul, le
+classique a un quartile supérieur à 12.3 % — mais l'annoncer comme « 12 % contre
+0 % » serait citer une médiane à 5 points qui ne tient pas.
+
+Ce qui, en revanche, se renforce : le twin est à **0 % de médiane dès n = 2048**,
+et son IQR devient [0 ; 0] à n = 16 384, tandis que le classique reste positif à
+tous les budgets. Le γ_min du twin devient franchement positif (+0.0018) alors
+que celui du classique reste négatif (−0.0010).
 
 Réserve importante : aucune des deux courbes n'est monotone, et le twin est
-*pire* que le classique à n = 128 et 256. À ces tailles le réseau classique est
-si sous-ajusté qu'il est quasi affine — son gamma est proche de zéro **par
-défaut d'apprentissage**, pas par correction. La métrique n'est interprétable
-que dans le régime convergé.
+*pire* que le classique à n = 128 et 256 (22.8 % et 19.3 % contre 11.3 % et
+10.8 %). À ces tailles le réseau classique est si sous-ajusté qu'il est quasi
+affine — son gamma est proche de zéro **par défaut d'apprentissage**, pas par
+correction. La métrique n'est interprétable que dans le régime convergé.
 
 ### Le gamma n'est jamais supervisé — et c'est le résultat le plus fort
 
@@ -224,9 +259,9 @@ réseau lui-même**, obtenue par double autodiff au moment de l'évaluation
 pour aucun des deux modèles. Vérifiable en une ligne : la loss composite
 (`entrainement._perte_composite`) ne voit que `y` et `dydx`.
 
-Et pourtant, à n = 16 384, le gamma passe de 12 % de valeurs négatives à 0 %, et
-sa RMSE s'améliore d'un facteur **×2.04 [1.25 ; 2.43]** — intervalle qui exclut
-la valeur neutre.
+Et pourtant, sa RMSE s'améliore d'un facteur **×2.43 [2.09 ; 2.82]** — intervalle
+qui exclut largement la valeur neutre — et sa fraction de valeurs négatives tombe
+à zéro dès n = 2048.
 
 C'est plus profond que « la loss différentielle améliore la dérivée qu'on lui
 donne ». **Contraindre l'ordre 1 régularise la fonction entière, y compris à des
@@ -234,6 +269,15 @@ ordres jamais supervisés : le terme différentiel ne corrige pas une sortie, il
 restreint la classe de fonctions apprises.** C'est ce qui distingue la méthode
 d'un simple apprentissage multi-tâche, où chaque tête n'améliore que sa propre
 cible.
+
+**Une tentation à laquelle il ne faut pas céder.** Le rapport du gamma (×2.43)
+est supérieur à celui du delta (×2.16) : il serait séduisant d'écrire que la
+méthode aide *davantage* la dérivée non supervisée que la supervisée. Les deux
+grandeurs viennent des mêmes entraînements, on peut donc les comparer en
+apparié — et l'écart vaut **+0.272, IC [−0.113 ; +0.631]**. L'intervalle contient
+zéro : **les deux rapports ne sont pas distinguables.** Ce qui est établi, et qui
+suffit amplement, c'est que le gain sur la dérivée seconde est *du même ordre*
+que sur la première.
 
 Cette lecture éclaire aussi pourquoi une activation lisse est une contrainte
 *architecturale* et non stylistique. Un réseau ReLU est affine par morceaux : son
@@ -327,8 +371,8 @@ l'intervalle en face signifie quelque chose.
 
 | régime | rapport de précision | IC 95 % | graines |
 |---|---|---|---|
-| 1 dimension | ×2.18 | [1.50 ; 2.52] | 5 |
-| cinq paramètres (S, K, T, r, σ) | ×1.31 | [1.22 ; 1.40] | 20 |
+| 1 dimension | ×2.16 | [1.93 ; 2.42] | 20 |
+| cinq paramètres (S, K, T, r, σ) | ×1.31 | [1.21 ; 1.40] | 20 |
 | panier de cinq actifs corrélés (ρ = 0.5) | ×1.33 | [1.29 ; 1.39] | 20 |
 
 Ce que le passage de 3 à 20 graines a changé, et qui mérite d'être noté : pour le
@@ -351,12 +395,13 @@ surestimerait la significativité. Écart au régime 1D :
 
 | régime | écart au 1D | IC 95 % |
 |---|---|---|
-| cinq paramètres | +0.87 | [+0.18 ; +1.22] |
-| panier | +0.84 | [+0.16 ; +1.19] |
+| cinq paramètres | +0.85 | [+0.60 ; +1.13] |
+| panier | +0.82 | [+0.59 ; +1.09] |
 
-Les deux intervalles excluent zéro par le haut. Noter que les bornes basses sont
-proches de zéro : elles tiennent presque entièrement à l'incertitude du point 1D,
-mesuré sur cinq graines seulement (cf. §7).
+Les deux intervalles excluent zéro par le haut, et largement. Les bornes basses
+valaient +0.18 et +0.16 tant que la référence 1D reposait sur cinq graines ;
+elles sont maintenant à +0.60 et +0.59. **La conclusion la plus attaquable du
+travail est désormais la mieux étayée.**
 
 La référence Monte Carlo du panier (400 000 trajectoires par point de test) a une
 erreur-type médiane de **0.018 €**, très en dessous des RMSE mesurées (0.26 à
@@ -381,9 +426,9 @@ c'est un contrôle de robustesse, pas le résultat rapporté.
 | cinq paramètres | ×1.31 [1.22 ; 1.40] | ×1.34 [1.28 ; 1.43] |
 | panier | ×1.33 [1.29 ; 1.39] | ×1.38 [1.28 ; 1.51] |
 
-Les rapports montent légèrement et restent très loin du ×2.18 de la 1D ; l'écart
-au régime 1D reste positif et significatif (+0.84 [+0.15 ; +1.18] et +0.80
-[+0.09 ; +1.15]). **La décroissance n'est pas un artefact de capacité.** Les
+Les rapports montent légèrement et restent très loin du ×2.16 de la 1D ; l'écart
+au régime 1D reste positif et significatif (+0.81 [+0.57 ; +1.09] et +0.77
+[+0.52 ; +1.06]). **La décroissance n'est pas un artefact de capacité.** Les
 160 entraînements du contrôle se sont tous arrêtés par la validation, aucun n'a
 buté sur le plafond de pas.
 
@@ -433,9 +478,9 @@ Différence appariée `rapport(ρ=0) − rapport(ρ=0.9)` : **+0.164, IC [+0.053
 monotones. **L'hypothèse est corroborée.**
 
 **Mais elle ne suffit pas, et c'est le point important.** Même avec des actifs
-décorrélés, le rapport plafonne à ×1.41, très loin du ×2.18 de la 1D. Mesurée en
+décorrélés, le rapport plafonne à ×1.41, très loin du ×2.16 de la 1D. Mesurée en
 log — l'échelle où un rapport de précision est un décalage vertical — la
-corrélation rend compte de **22 % de l'écart 1D → panier, IC [8 % ; 75 %]**. Les
+corrélation rend compte de **23 % de l'écart 1D → panier, IC [8 % ; 37 %]**. Les
 quatre cinquièmes restants n'ont pas d'explication établie.
 
 *Réserve.* ρ change aussi la difficulté du problème : à ρ élevé la volatilité
@@ -464,9 +509,10 @@ bout en bout, et pas seulement sur des médianes arrondies.
 ## 6. Erreurs commises et corrigées
 
 Elles figurent ici parce qu'elles sont le meilleur angle de relecture. Les huit
-premières ont été trouvées en relisant mon propre travail ; les quatre dernières
-(9 à 12) viennent d'une relecture externe du présent rapport. La distinction
-compte : elle dit ce que l'auto-audit a attrapé et ce qu'il a laissé passer.
+premières ont été trouvées en relisant mon propre travail ; les points 9 à 12
+viennent d'une relecture externe du présent rapport, et le 13 de ce qu'a révélé
+la correction du 9. La distinction compte : elle dit ce que l'auto-audit a
+attrapé et ce qu'il a laissé passer.
 
 Un motif se dégage, et c'est le plus utile à retenir : **presque toutes ces
 fautes consistent à conclure plus que la mesure n'autorise**, et plusieurs sont
@@ -505,10 +551,17 @@ donnait ×1.61 pour le classique à 252 rebalancements ; la médiane sur 5 grain
 est ×2.37. La graine 0 était favorable. La figure met désormais en commun les
 cinq graines, en densité.
 
-**7. Une surinterprétation du plancher statistique.** Le script concluait « le
-moyennage a épuisé la part optimisable » sur la foi d'un IC contenant −0.5. Cet
-IC contient aussi −0.1 et −0.9 : le test n'a aucune puissance. Ne pas pouvoir
-exclure le plancher n'est pas l'avoir établi.
+**7. Une surinterprétation du plancher statistique — et sa suite.** Le script
+concluait « le moyennage a épuisé la part optimisable » sur la foi d'un IC
+contenant −0.5. Cet IC contenait aussi −0.1 et −0.9 : le test n'avait aucune
+puissance. Ne pas pouvoir exclure le plancher n'est pas l'avoir établi.
+
+*Suite, à 20 graines.* La pente vaut maintenant −0.523 [−0.614 ; −0.378] :
+l'intervalle contient toujours −1/2 mais exclut −0.25 comme −0.75. La conclusion
+est donc devenue licite — et le script la rend, parce que j'avais remplacé la
+mise en garde **écrite d'avance** par un test calculé sur l'intervalle réellement
+obtenu. C'est la morale de ce point : un avertissement récité alors qu'il est
+devenu faux trompe autant qu'une conclusion trop forte.
 
 **8. Un point aberrant qui n'en était pas un — et une explication trop propre.**
 À n = 2048 en dimension 5, le run nominal à 3 graines donnait le twin *derrière*
@@ -574,6 +627,24 @@ rapportée (et c'est loin d'être un détail, cf. §5). Enfin « réseau élargi
 désignait la largeur (32 → 128), soit ×16 le nombre de poids par couche : écrit
 ainsi, le contrôle paraissait quatre fois plus faible qu'il ne l'était.
 
+**13. Le maillon faible se déplace, il ne disparaît pas.** Une fois la phase 5
+portée à 20 graines, c'est la référence 1D — restée à 5 — qui limitait toute la
+comparaison dimensionnelle : l'écart mesuré devait ses bornes basses (+0.16,
++0.18) presque entièrement à l'incertitude de *ce* point. La phase 2 a donc été
+relancée à son tour. Résultat : les bornes passent à +0.59 et +0.60, le gain
+horizontal cesse d'exploser (×5.4 [4.0 ; 7.8] au lieu de ×9.4 [5.0 ; **254**]),
+et le plancher statistique du niveau devient établi (point 7).
+
+Deux chiffres se sont déplacés dans le mauvais sens, et il faut les dire :
+la fraction de gamma négatif du réseau classique à n = 16 384 tombe de 12 % à
+**3.3 %** — l'annonce « 0 % contre 12 % » reposait sur une médiane à cinq points
+et ne tient pas —, et le rapport de précision passe de ×2.18 à ×2.16, changement
+négligeable mais qui va dans le sens de la modestie. Le reste s'est renforcé.
+
+La leçon générale : **augmenter le nombre de graines quelque part déplace le
+maillon faible ailleurs, il ne le supprime pas.** Le maillon faible actuel est la
+phase 4, à 5 graines d'entraînement.
+
 ---
 
 ## 7. Ce qui reste fragile
@@ -584,7 +655,7 @@ ainsi, le contrôle paraissait quatre fois plus faible qu'il ne l'était.
   path-dependent : rien ici ne dit ce qui se passe à d = 20.
 - **Les quatre cinquièmes de la décroissance en dimension restent inexpliqués.**
   La colinéarité des dérivées est établie comme mécanisme réel, mais elle n'en
-  couvre que 22 % [8 % ; 75 %].
+  couvre que 23 % [8 % ; 37 %].
 - **Nos budgets en dimension 5 sont peut-être pré-asymptotiques.** Ce n'est plus
   une précaution de style : avec le réseau élargi, le rapport croît franchement
   avec le budget sur le panier (×1.22 → ×1.68 de n = 512 à n = 32 768). Le régime
@@ -596,19 +667,18 @@ ainsi, le contrôle paraissait quatre fois plus faible qu'il ne l'était.
   grandeur soit comparable d'un problème à l'autre. Les trois problèmes n'ont pas
   la même difficulté intrinsèque ; c'est une hypothèse de lecture, pas un fait.
   La même réserve vaut à l'intérieur du balayage en ρ.
-- **C'est maintenant la référence 1D qui est le maillon faible** de la comparaison
-  dimensionnelle : elle repose sur 5 graines quand les régimes en dimension 5 en
-  ont 20. Le test compare bien les deux *distributions* (et non un intervalle à
-  une valeur ponctuelle), mais l'écart mesuré, +0.84 [+0.16 ; +1.19], doit sa
-  borne basse presque entière à l'incertitude du point 1D. Relancer la phase 2 à
-  20 graines resserrerait la conclusion la plus attaquable du travail.
 - **En dessous de n = 256, l'avantage du twin n'est pas établi** : les deux
-  modèles échouent et les IQR se recouvrent.
+  modèles échouent, les IQR se recouvrent, et sur le gamma négatif le twin est
+  *plus mauvais* que la baseline. Ce régime n'a rien à dire sur la méthode.
 - **La phase 4 repose sur 5 graines d'entraînement.** Le bootstrap à deux niveaux
   fait porter l'essentiel de l'incertitude sur les trajectoires, dont il y a
   10 000, mais la dispersion entre jeux appris reste estimée sur cinq points.
-- **Le plancher statistique du niveau n'est ni établi ni exclu** (pente −0.401,
-  IC [−0.945 ; −0.103]).
+- ~~Le plancher statistique du niveau n'est ni établi ni exclu~~ — **levé par le
+  passage à 20 graines.** La pente du biais résiduel vaut −0.523 [−0.614 ;
+  −0.378] : l'intervalle contient −1/2 et exclut désormais −0.25 comme −0.75. Le
+  test a de la puissance, et le moyennage a bien épuisé la part optimisable. Voir
+  §6 point 7 : c'est précisément la conclusion que je m'étais interdit de tirer
+  quand l'intervalle était large.
 - **Près de l'échéance, le modèle (S, τ) décroche** : RMSE du delta entre 0.065 et
   0.13 à τ = 1/252 contre 0.006 à 0.02 aux maturités longues. √τ a une dérivée
   infinie en 0 et le delta y tend vers une marche d'escalier qu'un réseau lisse ne
@@ -643,14 +713,14 @@ corriger le tableau que défendre un chiffre que nos propres données contredise
 
 | Question | Réponse mesurée | Graines |
 |---|---|---|
-| Le twin bat-il la baseline sur les Grecques ? | Oui — ×2.18 [1.50 ; 2.52] en 1D ; ×1.31 [1.22 ; 1.40] et ×1.33 [1.29 ; 1.39] en dimension 5 | 5 / 20 |
-| Converge-t-il plus vite ? | Non — pentes indistinguables, gain constant | 5 |
+| Le twin bat-il la baseline sur les Grecques ? | Oui — ×2.16 [1.93 ; 2.42] en 1D ; ×1.31 [1.21 ; 1.40] et ×1.33 [1.29 ; 1.39] en dimension 5 | 20 |
+| Converge-t-il plus vite ? | Non — pentes indistinguables (−0.058 [−0.166 ; +0.043]), gain constant de ×5.4 [4.0 ; 7.8] en trajectoires | 20 |
 | Le facteur 100 à 1000 est-il reproduit ? | Non, ni en 1D ni en dimension 5 | — |
-| Le gain croît-il avec la dimension ? | Non — il décroît : +0.84 [+0.16 ; +1.19] d'écart au 1D | 20 |
-| Pourquoi décroît-il ? | Colinéarité des dérivées, corroborée (+0.164 [+0.053 ; +0.275]) mais ne couvrant que 22 % [8 % ; 75 %] de l'écart | 20 |
+| Le gain croît-il avec la dimension ? | Non — il décroît : +0.82 [+0.59 ; +1.09] d'écart au 1D | 20 |
+| Pourquoi décroît-il ? | Colinéarité des dérivées, corroborée (+0.164 [+0.053 ; +0.275]) mais ne couvrant que 23 % [8 % ; 37 %] de l'écart | 20 |
 | λ demande-t-il un réglage fin ? | Non — insensible sur trois ordres de grandeur dès λ ≳ 0.5 | 20 |
-| Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif contre 12 % | 5 |
-| **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.04 [1.25 ; 2.43], et il n'entre dans aucune loss** | 5 |
+| Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif, IQR [0 ; 0], contre 3.3 % [0.4 % ; 12.3 %] | 20 |
+| **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.43 [2.09 ; 2.82], et il n'entre dans aucune loss** | 20 |
 | Cela change-t-il quelque chose en couverture ? | Oui : erreur imputable au modèle ÷3 ; VaR 99 % 1.369 € contre 2.423 € | 5 × 10 000 traj. |
 
 **Le résultat le plus solide de cette partie n'est pas l'efficacité de données —
@@ -672,7 +742,7 @@ et pour l'initialisation des poids. Aucun nombre magique n'existe hors du YAML.
 ```bash
 pip install -r requirements.txt
 python -m pytest tests/ -v -s                      #   32 s — 16 portes
-python experiences/exp1_efficacite_donnees.py      # 1218 s
+python experiences/exp1_efficacite_donnees.py      # 4467 s — 20 graines
 python experiences/analyse_exp1.py
 python experiences/exp2_etude_lambda.py            # 1675 s
 python experiences/analyse_exp2.py
