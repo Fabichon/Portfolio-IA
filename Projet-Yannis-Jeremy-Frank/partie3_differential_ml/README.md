@@ -17,8 +17,19 @@ L = MSE(V) + λ · MSE(∇V)
 ```
 
 > **Par où commencer :** `SYNTHESE.md` — deux pages, la question et cinq
-> chiffres. Le présent README est la documentation d'usage et les résultats
-> détaillés ; `RAPPORT.md` est le journal de vérification.
+> chiffres.
+
+| Document | Ce que c'est | Pour qui |
+|---|---|---|
+| `SYNTHESE.md` | deux pages : la question, la méthode, cinq chiffres | entrée par défaut |
+| `RAPPORT_FINAL.md` | le rapport argumentatif — question, méthode, résultats, discussion, limites | **évaluation** |
+| `presentation/soutenance.html` | le diaporama (22 diapos, ← → pour naviguer, `F` plein écran, `P` pour exporter en PDF) | soutenance |
+| `README.md` | documentation d'usage, structure du code, résultats détaillés | reprise du code |
+| `RAPPORT.md` | journal d'ingénierie chronologique, dont les 13 erreurs commises et corrigées | relecture critique |
+
+`presentation/construire_autonome.py` produit `soutenance_autonome.html` : un
+fichier unique, figures incluses, qui s'ouvre hors ligne sur n'importe quelle
+machine — utile le jour de la soutenance.
 
 ## Installation et exécution
 

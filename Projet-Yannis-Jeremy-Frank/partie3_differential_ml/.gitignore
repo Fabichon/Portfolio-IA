@@ -15,3 +15,6 @@ resultats/exp3_pnl_brut.csv
 
 # Archive de partage, reconstruite par exporter_dataset.py puis zip.
 donnees_partie3.zip
+
+# Diaporama autonome : regenerable par presentation/construire_autonome.py
+presentation/soutenance_autonome.html
