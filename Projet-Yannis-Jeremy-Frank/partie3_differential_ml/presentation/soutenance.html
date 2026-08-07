@@ -127,12 +127,22 @@ figure.plein img{max-height:64vh}
   padding:6px 10px;opacity:.85;z-index:50;
 }
 
+/* Impression / export PDF.
+   13,333 × 7,5 pouces = le format 16:9 « widescreen » standard des
+   diaporamas : le PDF se projette sans bandes noires. Les tailles en vmin
+   restent proportionnelles, vmin valant alors le petit côté de la page. */
+@page{size:13.333in 7.5in;margin:0}
 @media print{
-  html,body{overflow:visible;height:auto}
+  html,body{overflow:visible;height:auto;background:#fff}
   #jauge,#aide{display:none}
   .slide{display:flex !important;position:relative;inset:auto;
-         height:100vh;page-break-after:always;break-after:page}
+         width:13.333in;height:7.5in;overflow:hidden;
+         page-break-after:always;break-after:page}
+  .slide:last-child{page-break-after:auto;break-after:auto}
   figure img{max-height:52vh}
+  /* Les aplats de couleur (encadrés, cartes) doivent survivre à l'impression :
+     sans cela, Chrome les supprime et les repères visuels disparaissent. */
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </head>

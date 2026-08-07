@@ -23,13 +23,20 @@ L = MSE(V) + λ · MSE(∇V)
 |---|---|---|
 | `SYNTHESE.md` | deux pages : la question, la méthode, cinq chiffres | entrée par défaut |
 | `RAPPORT_FINAL.md` | le rapport argumentatif — question, méthode, résultats, discussion, limites | **évaluation** |
-| `presentation/soutenance.html` | le diaporama (22 diapos, ← → pour naviguer, `F` plein écran, `P` pour exporter en PDF) | soutenance |
+| `presentation/soutenance.pdf` | le diaporama, 22 pages en 16:9 | **soutenance** |
+| `presentation/soutenance.html` | le même, interactif (← → naviguer, `F` plein écran) | répétition |
 | `README.md` | documentation d'usage, structure du code, résultats détaillés | reprise du code |
 | `RAPPORT.md` | journal d'ingénierie chronologique, dont les 13 erreurs commises et corrigées | relecture critique |
 
-`presentation/construire_autonome.py` produit `soutenance_autonome.html` : un
-fichier unique, figures incluses, qui s'ouvre hors ligne sur n'importe quelle
-machine — utile le jour de la soutenance.
+```bash
+python presentation/construire_autonome.py   # regénère le PDF et le HTML autonome
+```
+
+Le script produit deux formes distribuables du diaporama : `soutenance.pdf`
+(la forme à rendre, et le filet de sécurité si le navigateur de la salle fait
+des siennes) et `soutenance_autonome.html` — un fichier unique, figures
+incluses, qui s'ouvre hors ligne sur une machine qui n'est pas la sienne.
+`--sans-pdf` saute l'impression si aucun navigateur Chromium n'est installé.
 
 ## Installation et exécution
 
