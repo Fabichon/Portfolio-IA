@@ -194,6 +194,29 @@ sorties:
   dpi: 140 # [prototype]
 
 # -----------------------------------------------------------------------------
+# Export du jeu de données pour les parties 1 et 2
+# (experiences/exporter_dataset.py — voir resultats/LISEZ-MOI-dataset.md)
+# -----------------------------------------------------------------------------
+# Le projet ne stocke aucun dataset : tout se régénère depuis la graine unique.
+# Ces réglages ne concernent QUE la matérialisation des fichiers à partager, ils
+# n'entrent dans aucune expérience.
+export:
+  # Table analytique à cinq paramètres (S, K, T, r, sigma). C'est ce que
+  # réclament les parties 1 et 2 : des labels PROPRES, pour comparer une
+  # régression linéaire à sa version polynomiale sur la surface complète.
+  # 10 000 points suffisent largement à un degré 2 (21 termes) tout en laissant
+  # de quoi tracer une courbe erreur/taille de jeu.
+  n_points_5d: 10000
+  # Découpe entrainement / test, écrite dans le fichier pour que les trois
+  # parties mesurent leur erreur exactement sur les mêmes points.
+  fraction_test: 0.2
+  # Budget du jeu DIFFÉRENTIEL à cinq paramètres exporté. On n'exporte qu'un
+  # budget et une graine : le fichier complet (4 budgets × 20 graines) ferait
+  # une centaine de mégaoctets sans rien apprendre de plus.
+  budget_trajectoires_5d: 32768
+  graine_trajectoires_5d: 0 # indice de répétition, cf. exp4_dimension
+
+# -----------------------------------------------------------------------------
 # Phase 5 — montée en dimension
 # -----------------------------------------------------------------------------
 # L'argument théorique testé ici : en dimension d, un échantillon classique porte

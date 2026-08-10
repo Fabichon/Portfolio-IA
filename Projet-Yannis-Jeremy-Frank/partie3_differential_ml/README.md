@@ -63,7 +63,7 @@ python -m pytest tests/ -v -s      # les portes de validation, à lancer en prem
 | `experiences/exp*.py` | les cinq expériences ; `analyse_exp*.py` relisent les CSV sans rien réentraîner |
 | `experiences/controle_capacite.py` | contrôle du confondant « architecture » de la phase 5 |
 | `experiences/exp5_correlation_panier.py` | balayage en ρ : la colinéarité des dérivées explique-t-elle la décroissance ? |
-| `experiences/exporter_dataset.py` | export du jeu de données pour le groupe |
+| `experiences/exporter_dataset.py` | export des quatre jeux de données pour le groupe — voir `resultats/LISEZ-MOI-dataset.md` |
 | `tests/test_validation.py` | les portes de validation |
 | `resultats/` | figures et CSV, versionnés |
 
