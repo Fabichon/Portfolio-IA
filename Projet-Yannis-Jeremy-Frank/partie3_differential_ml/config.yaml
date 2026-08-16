@@ -226,12 +226,19 @@ export:
 # précision mesuré : 2.18).
 dimension:
   # Régime 1 : cinq paramètres, formule fermée encore disponible.
+  #
+  # DOMAINE COMMUN AUX TROIS PARTIES — voir ../donnees_communes/PROTOCOLE_DONNEES.md.
+  # Le strike est tiré en MONEYNESS, K = m·S, et non indépendamment de S. Tirer
+  # les deux séparément produit des options que personne ne cote (S = 150 contre
+  # K = 50, prix ≈ 100 € et delta ≈ 1) : elles n'apprennent rien au modèle et
+  # écrasent les métriques, qui sont en euros. C'est le paramétrage retenu par le
+  # groupe pour que les trois parties soient comparables.
   parametres:
     S: [50.0, 150.0]
-    K: [50.0, 150.0]
+    moneyness: [0.7, 1.3] # K = moneyness × S
     T: [0.25, 2.0]
-    r: [0.0, 0.10]
-    sigma: [0.05, 0.60]
+    r: [0.01, 0.08]
+    sigma: [0.10, 0.80]
 
   # Régime 2 : panier équipondéré de sous-jacents corrélés. Aucune formule
   # fermée n'existe pour un panier ARITHMÉTIQUE : la vérité terrain est un Monte

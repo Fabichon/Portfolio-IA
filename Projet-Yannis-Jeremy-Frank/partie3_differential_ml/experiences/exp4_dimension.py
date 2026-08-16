@@ -30,6 +30,7 @@ Lancement :  python experiences/exp4_dimension.py
 
 from __future__ import annotations
 
+import argparse
 import csv
 import sys
 import time
@@ -49,6 +50,7 @@ from src.dimension import (
     generer_donnees_panier,
     generer_donnees_parametres,
     reference_monte_carlo_panier,
+    tirer_parametres,
 )
 from src.entrainement import entrainer, predire
 from src.evaluation import rmse
@@ -63,14 +65,14 @@ CHAMPS_CSV = [
 
 
 def points_test_parametres(cfg, generateur_, dispositif):
-    """Points de test tirés dans le domaine d'entraînement, vérité analytique."""
-    bornes = cfg["dimension"]["parametres"]
+    """Points de test tirés dans le domaine d'entraînement, vérité analytique.
+
+    Le tirage passe par `tirer_parametres`, celui-là même qui produit les données
+    d'entraînement : les points de test tombent ainsi par construction dans le
+    domaine appris, et l'on ne mesure jamais de l'extrapolation par accident.
+    """
     m = int(cfg["dimension"]["n_points_test"])
-    colonnes = []
-    for cle in PARAMETRES:
-        bas, haut = bornes[cle]
-        u = torch.rand(m, 1, generator=generateur_, device=dispositif)
-        colonnes.append(bas + u * (haut - bas))
+    colonnes = tirer_parametres(m, cfg, generateur_, dispositif)
     X = torch.cat(colonnes, dim=1).cpu().numpy()
 
     exact = analytique.toutes_derivees(*[X[:, i] for i in range(5)])
@@ -187,27 +189,68 @@ def executer_regime(nom, generer, X_test, exact, cfg, dispositif, lignes):
         )
 
 
+def relire_lignes(chemin_csv: Path, regimes_a_garder: set[str]) -> list[dict]:
+    """Relit le CSV et retient les lignes des régimes qu'on NE rejoue PAS.
+
+    Sans cela, relancer un seul régime effacerait l'autre du fichier, et la
+    figure comme l'analyse deviendraient muettes sur la moitié de la phase.
+
+    Les types sont restaurés : le CSV rend des chaînes, or `executer_regime`
+    produit des entiers, des flottants et des booléens, et le mélange des deux
+    casserait les comparaisons `l["n_budget"] == n` de la construction des
+    matrices.
+    """
+    if not chemin_csv.exists() or not regimes_a_garder:
+        return []
+    entiers = {"dimension", "n_budget", "graine", "pas_jusqu_au_meilleur"}
+    flottants = {"rmse_prix", "rmse_delta", "rmse_gradient_moyen"}
+    gardees = []
+    with open(chemin_csv, newline="", encoding="utf-8") as flux:
+        for ligne in csv.DictReader(flux):
+            if ligne["regime"] not in regimes_a_garder:
+                continue
+            for cle in entiers:
+                ligne[cle] = int(ligne[cle])
+            for cle in flottants:
+                ligne[cle] = float(ligne[cle])
+            ligne["arret_anticipe_declenche"] = ligne["arret_anticipe_declenche"] == "True"
+            gardees.append(ligne)
+    print(f"  {len(gardees)} lignes conservées depuis {chemin_csv.name} "
+          f"({', '.join(sorted(regimes_a_garder))})")
+    return gardees
+
+
 def main() -> None:
+    analyseur = argparse.ArgumentParser(description="Phase 5 — montée en dimension")
+    analyseur.add_argument(
+        "--regime", choices=("parametres", "panier", "tous"), default="tous",
+        help="régime à (re)jouer ; les lignes de l'autre sont relues du CSV existant",
+    )
+    args = analyseur.parse_args()
+    a_jouer = {"parametres", "panier"} if args.regime == "tous" else {args.regime}
+
     cfg = charger_config()
     dispositif = appareil(cfg)
     sortie = dossier_resultats(cfg)
     depart = time.time()
-    lignes: list[dict] = []
-
-    print("=== Régime 1 : cinq paramètres (S, K, T, r, σ) ===")
-    gen_test = generateur(cfg["graine"] + 9999, dispositif)
-    X_test, exact = points_test_parametres(cfg, gen_test, dispositif)
-    executer_regime("parametres", generer_donnees_parametres, X_test, exact,
-                    cfg, dispositif, lignes)
-
-    print(f"\n=== Régime 2 : panier de {cfg['dimension']['panier']['n_actifs']} "
-          f"sous-jacents corrélés (ρ = {cfg['dimension']['panier']['correlation']}) ===")
-    gen_test = generateur(cfg["graine"] + 8888, dispositif)
-    X_test_p, exact_p = points_test_panier(cfg, gen_test, dispositif, sortie)
-    executer_regime("panier", generer_donnees_panier, X_test_p, exact_p,
-                    cfg, dispositif, lignes)
-
     chemin_csv = sortie / "exp4_dimension.csv"
+    lignes: list[dict] = relire_lignes(chemin_csv, {"parametres", "panier"} - a_jouer)
+
+    if "parametres" in a_jouer:
+        print("=== Régime 1 : cinq paramètres (S, K, T, r, σ) ===")
+        gen_test = generateur(cfg["graine"] + 9999, dispositif)
+        X_test, exact = points_test_parametres(cfg, gen_test, dispositif)
+        executer_regime("parametres", generer_donnees_parametres, X_test, exact,
+                        cfg, dispositif, lignes)
+
+    if "panier" in a_jouer:
+        print(f"\n=== Régime 2 : panier de {cfg['dimension']['panier']['n_actifs']} "
+              f"sous-jacents corrélés (ρ = {cfg['dimension']['panier']['correlation']}) ===")
+        gen_test = generateur(cfg["graine"] + 8888, dispositif)
+        X_test_p, exact_p = points_test_panier(cfg, gen_test, dispositif, sortie)
+        executer_regime("panier", generer_donnees_panier, X_test_p, exact_p,
+                        cfg, dispositif, lignes)
+
     with open(chemin_csv, "w", newline="", encoding="utf-8") as flux:
         redacteur = csv.DictWriter(flux, fieldnames=CHAMPS_CSV)
         redacteur.writeheader()
@@ -215,7 +258,10 @@ def main() -> None:
     print(f"\nCSV  -> {chemin_csv}")
 
     matrices = {}
+    regimes_presents = {l["regime"] for l in lignes}
     for regime in ("parametres", "panier"):
+        if regime not in regimes_presents:
+            continue
         matrices[regime] = {
             cle: {
                 grandeur: np.array([

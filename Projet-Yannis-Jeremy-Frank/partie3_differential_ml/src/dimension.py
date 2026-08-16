@@ -67,10 +67,24 @@ def echantillonner_parametres(S0, K, T, r, sigma, Z) -> dict[str, torch.Tensor]:
     }
 
 
-def generer_donnees_parametres(
+def tirer_parametres(
     n: int, cfg: dict, generateur=None, dispositif=None, dtype=torch.float32
-) -> dict[str, torch.Tensor]:
-    """Tirage uniforme des cinq paramètres dans les bornes du `config.yaml`."""
+) -> list[torch.Tensor]:
+    """Tire `n` jeux (S, K, T, r, σ) du domaine commun aux trois parties.
+
+    POINT D'ENTRÉE UNIQUE du domaine. Les données d'entraînement, les points de
+    test et le fichier exporté au groupe passent tous par ici : trois tirages
+    écrits séparément finiraient par diverger, et l'écart passerait pour un
+    effet de méthode.
+
+    LE STRIKE EST TIRÉ EN MONEYNESS, `K = m·S`. Le tirer indépendamment de `S`
+    engendre des options absurdes — un spot de 150 contre un strike de 50 vaut
+    son intrinsèque et a un delta de 1 — qui n'apprennent rien et pèsent lourd
+    dans une RMSE exprimée en euros. Le domaine est celui du protocole commun
+    (`../donnees_communes/PROTOCOLE_DONNEES.md`).
+
+    Retour : cinq tenseurs (n, 1) dans l'ordre canonique `PARAMETRES`.
+    """
     dispositif = dispositif or torch.device("cpu")
     bornes = cfg["dimension"]["parametres"]
 
@@ -79,8 +93,22 @@ def generer_donnees_parametres(
         u = torch.rand(n, 1, generator=generateur, device=dispositif, dtype=dtype)
         return bas + u * (haut - bas)
 
+    S = uniforme("S")
+    K = uniforme("moneyness") * S
+    return [S, K, uniforme("T"), uniforme("r"), uniforme("sigma")]
+
+
+def generer_donnees_parametres(
+    n: int, cfg: dict, generateur=None, dispositif=None, dtype=torch.float32
+) -> dict[str, torch.Tensor]:
+    """Échantillons différentiels sur le domaine commun à cinq paramètres."""
+    dispositif = dispositif or torch.device("cpu")
+    # Les paramètres d'abord, la normale ensuite : même ordre de consommation du
+    # flux aléatoire que `generer_donnees_panier`, pour que les deux régimes se
+    # lisent pareil.
+    colonnes = tirer_parametres(n, cfg, generateur, dispositif, dtype)
     Z = torch.randn(n, 1, generator=generateur, device=dispositif, dtype=dtype)
-    return echantillonner_parametres(*[uniforme(c) for c in PARAMETRES], Z)
+    return echantillonner_parametres(*colonnes, Z)
 
 
 # =============================================================================

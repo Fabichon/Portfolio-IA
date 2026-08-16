@@ -94,20 +94,35 @@ dimension, un réseau ordinaire interpole déjà bien. En dimension d, chaque
 trajectoire différentielle porte 1 + d nombres au lieu de 1, donc l'avantage
 devrait croître avec la dimension.
 
-**Nous avons testé cette explication et elle est fausse.** En dimension 5 (cinq
-paramètres, puis un panier de cinq actifs corrélés), le gain ne monte pas : il
-**descend**, à ×1.31 et ×1.33. Ce n'est pas un défaut d'architecture — un réseau
-quatre fois plus large donne le même résultat.
+**Nous avons testé cette explication, et la réponse n'est pas celle que nous
+attendions : ce n'est pas la dimension qui compte, c'est la redondance des
+dérivées.** Deux régimes de même dimension 5 donnent des résultats opposés :
 
-Une explication partielle a été trouvée : sur un panier corrélé, les cinq
-dérivées sont presque colinéaires, donc un échantillon porte bien moins que
-1 + d informations réelles. Décorréler les actifs fait remonter le gain. Mais
-cela n'explique que **23 %** de l'écart ; le reste reste ouvert.
+| régime | dérivées d'un échantillon | gain à budget convergé |
+|---|---|---|
+| cinq paramètres `(S,K,T,r,σ)` | cinq sensibilités **indépendantes** | ×1.95 — indistinguable de la 1D |
+| panier de cinq actifs corrélés | cinq composantes **quasi colinéaires** | ×1.44 — nettement en dessous |
+
+Sur le panier, l'écart à la 1D exclut zéro à tous les budgets (+0.82
+[+0.33 ; +1.58]). Sur les cinq paramètres, il le contient (+0.32 [−0.27 ; +1.09])
+et le gain **croît avec le budget** (+0.53 [+0.26 ; +0.91]) : ce qui ressemblait à
+un effet de dimension y était un effet pré-asymptotique.
+
+L'argument de comptage `1 + d` n'est donc pas faux ; il suppose que les d dérivées
+sont indépendantes, et c'est cette hypothèse qui casse sur un panier corrélé.
+Le balayage en corrélation le confirme : décorréler les actifs fait remonter le
+gain (+0.164 [+0.053 ; +0.275]).
+
+Rien de tout cela n'est un défaut d'architecture — un réseau quatre fois plus
+large donne les mêmes conclusions.
 
 ## Les limites, honnêtement
 
 - La dimension ne monte qu'à **5**. Les chiffres de l'article portent sur des
   produits bien plus gros. Rien ici ne dit ce qui se passe à d = 20.
+- **La lecture par la redondance des dérivées n'est pas démontrée.** Trois mesures
+  concordent avec elle ; aucune ne mesure directement le rang du gradient. C'est la
+  première chose à faire pour qui reprend ce travail.
 - En dessous de **256 trajectoires**, les deux modèles échouent et le twin n'a
   aucun avantage démontrable — il est même parfois pire.
 - **Près de l'échéance**, le modèle décroche : le delta y tend vers une marche
@@ -120,7 +135,8 @@ cela n'explique que **23 %** de l'écart ; le reste reste ouvert.
 ## En une phrase
 
 > Fournir les dérivées comme labels ne fait pas gagner les ordres de grandeur
-> annoncés, et le gain ne croît pas avec la dimension. Mais cela rend les
+> annoncés, et ce qui gouverne le gain n'est pas la dimension mais le nombre
+> d'informations **distinctes** que porte le gradient. Mais cela rend les
 > **Grecques exploitables** là où un réseau ordinaire produit des convexités
 > négatives — et en couverture, cela divise par deux la perte extrême.
 

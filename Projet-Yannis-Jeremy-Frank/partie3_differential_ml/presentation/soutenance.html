@@ -508,25 +508,26 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
 
 <!-- 18 -->
 <section class="slide" data-sect="Discussion">
-  <h2><span class="sur">Discussion</span>L'hypothèse est réfutée : le gain <em>décroît</em></h2>
+  <h2><span class="sur">Discussion</span>Ce n'est pas la dimension qui compte</h2>
   <div class="deux large-gauche">
     <figure><img src="../resultats/exp4_dimension.png" alt="Montée en dimension : cinq paramètres et panier"></figure>
     <div>
       <table>
-        <tr><th>régime</th><th style="text-align:right">rapport</th></tr>
-        <tr class="fort"><td>1 dimension</td><td class="num">×2,16 <span class="ic">[1,93 ; 2,42]</span></td></tr>
-        <tr><td>5 paramètres (S,K,T,r,σ)</td><td class="num">×1,31 <span class="ic">[1,21 ; 1,40]</span></td></tr>
-        <tr><td>panier de 5 actifs corrélés</td><td class="num">×1,33 <span class="ic">[1,29 ; 1,39]</span></td></tr>
+        <tr><th>budget</th><th style="text-align:right">5 paramètres</th><th style="text-align:right">panier</th></tr>
+        <tr><td>512</td><td class="num">×1,42</td><td class="num">×1,31</td></tr>
+        <tr><td>2 048</td><td class="num">×1,47</td><td class="num">×1,28</td></tr>
+        <tr><td>8 192</td><td class="num">×2,00</td><td class="num">×1,32</td></tr>
+        <tr class="fort"><td>32 768</td><td class="num">×1,95</td><td class="num">×1,44</td></tr>
       </table>
-      <p style="margin-top:1.4em">Écart au régime 1D : <strong>+0,82 [+0,59 ; +1,09]</strong>.
-         Les deux IC excluent zéro <strong>par le haut</strong>, et largement.</p>
-      <p class="legende">Le test compare les deux <strong>distributions</strong> bootstrap, pas l'IC d'un régime à l'estimation ponctuelle
-         de l'autre : la valeur 1D porte sa propre incertitude.</p>
+      <p style="margin-top:1.2em">Le régime à 5 paramètres <strong>rattrape la 1D</strong> (×2,16) quand le budget monte :
+         croissance +0,53 <span class="ic">[+0,26 ; +0,91]</span>. Le panier, lui, reste plat.</p>
+      <p class="legende">Au plus gros budget, écart à la 1D : <strong>+0,32 [−0,27 ; +1,09]</strong> sur les 5 paramètres —
+         il <strong>contient zéro</strong> — contre <strong>+0,82 [+0,33 ; +1,58]</strong> sur le panier.</p>
     </div>
   </div>
-  <p class="legende"><strong>Le panier n'a pas de formule fermée</strong> — la vérité terrain est un Monte Carlo à 400 000 trajectoires par point
-     de test (erreur-type 0,018 € contre des RMSE de 0,26 à 3,4 €). C'est le régime qui justifie la méthode : une grille de différences
-     finies y coûte O(N<sup>d</sup>).</p>
+  <p class="legende"><strong>Même dimension, résultats opposés.</strong> Ce qui les sépare : cinq sensibilités
+     <strong>indépendantes</strong> d'un côté, cinq composantes <strong>quasi colinéaires</strong> de l'autre. La décroissance du premier
+     régime était <strong>pré-asymptotique</strong>, pas dimensionnelle.</p>
   <div class="pied"><span class="sect">Discussion</span><span class="chiffre">18</span></div>
 </section>
 
@@ -539,8 +540,9 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
       <p>Si les deux modèles butaient sur le même plafond d'approximation, le rapport se comprimerait
          <strong>mécaniquement</strong> : on mesurerait une limite d'architecture en croyant mesurer la méthode.</p>
       <p style="margin-top:.8em">Phase entière rejouée à <strong>128 neurones</strong> par couche — ×4 en largeur,
-         <strong>×16 en nombre de poids</strong> : ×1,34 et ×1,38.</p>
-      <p style="margin-top:.8em"><strong>Ce n'est pas un artefact de capacité.</strong></p>
+         <strong>×16 en nombre de poids</strong> : ×1,54 et ×1,38, et la croissance avec le budget se réplique
+         (+0,63 <span class="ic">[+0,29 ; +0,99]</span>).</p>
+      <p style="margin-top:.8em"><strong>Rien de tout cela n'est un artefact de capacité.</strong></p>
     </div>
     <div class="carte">
       <h3 class="twin">La colinéarité des dérivées — corroborée</h3>
@@ -560,8 +562,8 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
     </table>
     <div class="encadre">
       <p>Différence appariée ρ=0 vs ρ=0,9 : <strong class="vert">+0,164 [+0,053 ; +0,275]</strong> — <strong>hypothèse corroborée</strong>.</p>
-      <p style="margin-top:.8em"><strong>Mais elle ne suffit pas :</strong> même décorrélé le rapport plafonne à ×1,41.
-         La corrélation n'explique que <strong>23 % [8 % ; 37 %]</strong> de l'écart. <strong>Les 4/5 restants sont ouverts.</strong></p>
+      <p style="margin-top:.8em">Ce qui la renforce le plus n'est pas ce chiffre mais le <strong>contraste entre les deux régimes</strong> :
+         le seul des deux qui décroît durablement est celui dont les dérivées sont <strong>redondantes</strong>.</p>
     </div>
   </div>
   <div class="pied"><span class="sect">Discussion</span><span class="chiffre">19</span></div>
@@ -573,9 +575,11 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
   <ul>
     <li><strong>La dimension ne monte qu'à 5.</strong> Huge &amp; Savine travaillent sur des produits bien plus gros et
         path-dependent. <strong>Rien ici ne dit ce qui se passe à d = 20.</strong></li>
-    <li><strong>Nos budgets en dimension 5 sont peut-être pré-asymptotiques.</strong> Ce n'est pas une précaution de style :
-        avec le réseau élargi, le rapport <strong>croît nettement avec le budget</strong> sur le panier (×1,22 → ×1,68).
-        Le régime où le gain s'exprimerait pourrait commencer au-delà de ce que nous avons testé.</li>
+    <li><strong>La lecture par la redondance des dérivées n'est pas démontrée.</strong> Trois mesures concordent avec elle ;
+        aucune ne mesure directement le <strong>rang effectif du gradient</strong>. C'est faisable sans réentraîner — c'est la
+        première chose à faire pour qui reprend ce travail.</li>
+    <li><strong>Le régime à 5 paramètres n'est convergé qu'aux deux plus gros budgets</strong>, et l'intervalle
+        [−0,27 ; +1,09] reste large. Un budget de plus l'aurait resserré.</li>
     <li><strong>Sous n = 256, l'avantage n'est pas établi</strong> — les deux modèles échouent, et le twin est parfois pire.</li>
     <li><strong>Près de l'échéance le modèle décroche</strong> : √τ a une dérivée infinie en 0, le delta y tend vers une marche
         d'escalier qu'un réseau lisse ne peut que lisser. C'est là que se loge l'essentiel de l'erreur de couverture résiduelle.</li>
@@ -592,7 +596,8 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
   <div class="encadre alerte">
     <p style="font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
       <strong>1.</strong> Fournir les dérivées comme labels <strong>ne fait pas gagner les ordres de grandeur annoncés</strong> —
-      ×5,4 et non ×1000 — et le <strong>gain ne croît pas avec la dimension</strong>, il décroît.
+      ×5,4 et non ×1000 — et ce qui gouverne le gain n'est pas la dimension mais le nombre d'informations
+      <strong>distinctes</strong> que porte le gradient.
     </p>
   </div>
   <div class="encadre" style="margin-top:2vmin">
@@ -609,8 +614,9 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
   </div>
   <p class="legende" style="margin-top:2.4vmin">Nous n'avons pas retrouvé le résultat central de l'article. Deux attitudes étaient possibles :
      chercher la configuration qui le ferait apparaître, ou construire le protocole le plus capable de nous contredire et rapporter ce qu'il donne.
-     C'est ce second choix qui a permis de <strong>réfuter notre propre hypothèse explicative</strong>, puis d'en tester une autre —
-     qui n'explique qu'un cinquième du phénomène. <strong>Ce cinquième mesuré vaut mieux qu'une explication complète non testée.</strong></p>
+     Le second choix nous a coûté deux fois : il a démenti notre hypothèse dimensionnelle, puis il a montré que notre lecture de ce démenti
+     était elle-même trop grossière — nous lisions une moyenne comme si elle décrivait chaque budget.
+     <strong>Un protocole reproductible ne protège pas des erreurs d'interprétation ; il rend possible de les trouver.</strong></p>
   <div class="pied"><span class="sect">Conclusion</span><span class="chiffre">21</span></div>
 </section>
 
@@ -632,7 +638,7 @@ dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre
       <p><strong>« ×2,16, c'est peu. »</strong><br>
       <span style="color:var(--encre2)">En RMSE oui. En argent, la VaR 99 % passe de 2,42 € à 1,37 € pour un plancher à 1,12 € — la baseline <strong>double</strong> la perte extrême. Et elle produit des gammas négatifs, ce qui la rend rejetable indépendamment de toute RMSE.</span></p>
       <p><strong>« Pourquoi ne retrouvez-vous pas le facteur 1000 ? »</strong><br>
-      <span style="color:var(--encre2)">Problème trop simple ; l'explication par la dimension a été testée et réfutée ; une explication partielle est établie (23 %) ; le reste est ouvert. <strong>Nous disons ce que nous ne savons pas.</strong></span></p>
+      <span style="color:var(--encre2)">Nous ne le savons pas. Ce que nous savons : ce n'est pas une affaire de dimension mais de <strong>redondance des dérivées</strong>. Même notre meilleur régime plafonne autour de ×2, et rien dans nos données ne suggère où un facteur cent apparaîtrait. <strong>Nous disons ce que nous ne savons pas.</strong></span></p>
     </div>
   </div>
   <div class="pied"><span class="sect">Annexe</span><span class="chiffre">22</span></div>

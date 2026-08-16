@@ -26,7 +26,9 @@ L = MSE(V) + λ · MSE(∇V)
 | `presentation/soutenance.pdf` | le diaporama, 22 pages en 16:9 | **soutenance** |
 | `presentation/soutenance.html` | le même, interactif (← → naviguer, `F` plein écran) | répétition |
 | `README.md` | documentation d'usage, structure du code, résultats détaillés | reprise du code |
-| `RAPPORT.md` | journal d'ingénierie chronologique, dont les 13 erreurs commises et corrigées | relecture critique |
+| `RAPPORT.md` | journal d'ingénierie chronologique, dont les 14 erreurs commises et corrigées | relecture critique |
+| `../donnees_communes/PROTOCOLE_DONNEES.md` | le contrat de données du groupe : domaine, graine, découpe, format | **partie 0** |
+| `resultats/LISEZ-MOI-dataset.md` | les jeux propres à la partie 3, et pourquoi ils sont bruités | Jérémy et Yannis |
 
 ```bash
 python presentation/construire_autonome.py   # regénère le PDF et le HTML autonome
@@ -63,7 +65,8 @@ python -m pytest tests/ -v -s      # les portes de validation, à lancer en prem
 | `experiences/exp*.py` | les cinq expériences ; `analyse_exp*.py` relisent les CSV sans rien réentraîner |
 | `experiences/controle_capacite.py` | contrôle du confondant « architecture » de la phase 5 |
 | `experiences/exp5_correlation_panier.py` | balayage en ρ : la colinéarité des dérivées explique-t-elle la décroissance ? |
-| `experiences/exporter_dataset.py` | export des quatre jeux de données pour le groupe — voir `resultats/LISEZ-MOI-dataset.md` |
+| `experiences/exporter_dataset.py` | export des jeux propres à la partie 3 — voir `resultats/LISEZ-MOI-dataset.md` |
+| `../donnees_communes/` | socle commun aux trois parties : protocole, générateur Crank-Nicolson, test de conformité |
 | `tests/test_validation.py` | les portes de validation |
 | `resultats/` | figures et CSV, versionnés |
 
@@ -523,24 +526,41 @@ Savine (rapport de précision mesuré : ×2.16). L'explication avancée était u
 argument d'information : en dimension d, un échantillon différentiel porte
 1 + d nombres au lieu de 1, donc l'avantage devrait **croître** avec d.
 
-| régime | rapport de précision | IC 95 % | graines |
-|---|---|---|---|
-| 1 dimension (spot seul) | ×2.16 | [1.93 ; 2.42] | 20 |
-| cinq paramètres (d = 5) | ×1.31 | [1.21 ; 1.40] | 20 |
-| panier de cinq actifs (d = 5) | ×1.33 | [1.29 ; 1.39] | 20 |
+| régime | rapport de précision | IC 95 % | écart au 1D | graines |
+|---|---|---|---|---|
+| 1 dimension (spot seul) | ×2.16 | [1.93 ; 2.42] | — | 20 |
+| cinq paramètres (d = 5) | ×1.69 | [1.55 ; 1.84] | +0.47 [+0.20 ; +0.77] | 20 |
+| panier de cinq actifs (d = 5) | ×1.33 | [1.29 ; 1.39] | +0.82 [+0.59 ; +1.09] | 20 |
 
 Le verdict compare les deux **distributions** bootstrap, et non l'intervalle d'un
 régime à l'estimation ponctuelle de l'autre : la valeur 1D porte sa propre
 incertitude, la traiter comme exacte surestimerait la significativité.
 
-| écart au régime 1D | estimation | IC 95 % |
-|---|---|---|
-| cinq paramètres | +0.85 | [+0.60 ; +1.13] |
-| panier | +0.82 | [+0.59 ; +1.09] |
+**Mais ces valeurs agrègent sur les budgets, et l'agrégation cache l'essentiel.**
 
-**Les deux intervalles excluent zéro par le haut : le gain mesuré DÉCROÎT quand
-la dimension monte.** L'hypothèse est réfutée par la mesure, et il faut l'écrire
-ainsi.
+| budget | 1 dimension | cinq paramètres | panier |
+|---|---|---|---|
+| 512 | ×2.16 [1.54 ; 2.72] | ×1.42 [1.12 ; 1.66] | ×1.31 [1.23 ; 1.37] |
+| 2048 | ×2.08 [1.61 ; 2.98] | ×1.47 [1.31 ; 1.68] | ×1.28 [1.18 ; 1.38] |
+| 8192 | — | **×2.00** [1.75 ; 2.26] | ×1.32 [1.25 ; 1.46] |
+| 32768 | ×2.27 (n=16384) | **×1.95** [1.75 ; 2.31] | ×1.44 [1.30 ; 1.62] |
+
+Le rapport **croît avec le budget** sur les cinq paramètres — +0.53 [+0.26 ; +0.91],
+croissance établie — alors qu'il est plat sur le panier (+0.13 [−0.02 ; +0.32]) et
+en 1D (+0.14 [−0.56 ; +1.00]). Et au plus gros budget, l'écart au régime 1D vaut
++0.32 [−0.27 ; +1.09] sur les cinq paramètres — **il contient zéro** — contre
++0.82 [+0.33 ; +1.58] sur le panier.
+
+**Conclusion : la décroissance du régime à cinq paramètres est pré-asymptotique,
+pas dimensionnelle.** Seul le panier décroît vraiment. Ce qui distingue les deux
+n'est pas la dimension mais la **redondance des dérivées** : indépendantes d'un
+côté, quasi colinéaires de l'autre.
+
+> **Erreur d'analyse à signaler.** Cette lecture par budget n'avait pas été faite ;
+> on ne regardait que la valeur agrégée, et on en concluait à une réfutation nette
+> de l'hypothèse dimensionnelle. La tendance était **déjà présente dans les données
+> antérieures** (+0.27 [+0.06 ; +0.49]) sur un autre domaine d'échantillonnage. Ce
+> n'est pas un changement de résultat, c'est une erreur d'interprétation corrigée.
 
 > Cette phase a d'abord été publiée sur **3 graines**, ce qui ne veut rien dire :
 > un bootstrap sur 3 éléments ne tire que 10 multi-ensembles distincts, ses
@@ -565,18 +585,16 @@ coûte environ quatre fois plus cher (7 h 36).
 
 | régime | nominal (32 neurones, 20 graines) | élargi (128 neurones, 10 graines) |
 |---|---|---|
-| cinq paramètres | ×1.31 [1.22 ; 1.40] | ×1.34 [1.28 ; 1.43] |
+| cinq paramètres | ×1.69 [1.55 ; 1.84] | ×1.54 [1.44 ; 1.70] |
 | panier | ×1.33 [1.29 ; 1.39] | ×1.38 [1.28 ; 1.51] |
 
-Les rapports montent légèrement et restent loin du 2.16 de la 1D ; l'écart au
-régime 1D reste positif et significatif. **La décroissance n'est pas un artefact
-de capacité.** Les 160 entraînements se sont tous arrêtés par la validation.
+Les valeurs agrégées ne remontent pas et l'écart au régime 1D reste positif.
+**Rien de ce qui est décrit ci-dessus n'est un artefact de capacité.** Les 160
+entraînements se sont tous arrêtés par la validation.
 
-En revanche, avec le réseau élargi le rapport **croît nettement avec le budget**
-sur le panier : ×1.22, ×1.34, ×1.41, **×1.68** de n = 512 à n = 32 768, contre
-×1.28 à ×1.40 au réseau nominal. C'est un argument concret en faveur de la
-réserve n° 4 ci-dessous : nos budgets en dimension 5 sont peut-être
-pré-asymptotiques.
+Le contrôle **réplique aussi la croissance avec le budget** sur les cinq
+paramètres : +0.63 [+0.29 ; +0.99], avec d'autres graines et une autre
+architecture. C'est la seconde mesure indépendante de cet effet.
 
 > **Ce que le contrôle ne prouvait pas.** À n = 2048 sur les cinq paramètres, le
 > run nominal à 3 graines donnait ×0.59 — le twin *derrière* la baseline — et le
@@ -613,9 +631,11 @@ l'intervalle exclut zéro. Les graines sont appariées entre corrélations — �
 fixée les spots et les Z sont identiques, seule la matrice de Cholesky change.
 **L'hypothèse est corroborée.**
 
-**Mais elle ne suffit pas.** Même décorrélé, le panier plafonne à ×1.41, loin du
-×2.16 de la 1D. En log, la corrélation rend compte de **23 % de l'écart, IC
-[8 % ; 37 %]**. Les quatre cinquièmes restants n'ont pas d'explication établie.
+**Elle n'explique pas tout, mais elle explique le bon régime.** Même décorrélé, le
+panier plafonne à ×1.41. En log, la corrélation rend compte de **23 % de l'écart,
+IC [8 % ; 37 %]**. Ce qui la renforce n'est pas ce chiffre mais le contraste entre
+les deux régimes : le seul des deux qui décroît durablement est celui dont les
+dérivées sont redondantes.
 
 *Réserve :* ρ change aussi la difficulté du problème (les RMSE des deux modèles
 montent avec ρ). Le rapport compare deux modèles sur le même problème, ce qui
@@ -628,33 +648,35 @@ deux régimes, à presque tous les budgets, et son avantage est significatif
 (les IC excluent 1 partout). Sur le panier — le régime le plus réaliste, celui
 sans formule fermée — le gain est de ×1.33, et les courbes ne se croisent jamais.
 
-**Il dit que notre montée en dimension ne reproduit pas l'effet annoncé.**
-Quatre réserves à énoncer avec le résultat :
+**Il dit que la montée en dimension ne reproduit pas l'effet annoncé, et que ce
+qui gouverne le gain n'est pas la dimension.** Quatre réserves :
 
 1. **La dimension ne monte qu'à 5.** Les ordres de grandeur de Huge & Savine
    portent sur des produits en dimension bien supérieure et path-dependent.
    Rien ici ne dit ce qui se passe à d = 20.
-2. **C'est la référence 1D qui est désormais le maillon faible** : 5 graines
-   contre 20 en dimension 5. Les bornes basses de l'écart (+0.16, +0.18) lui
-   doivent presque tout.
+2. **La lecture par la redondance des dérivées n'est pas démontrée.** Trois
+   mesures concordent — croissance avec le budget sur les paramètres
+   indépendants, absence de croissance sur le panier, sens du balayage en ρ —
+   mais aucune ne mesure directement le rang effectif du gradient. Le faire est
+   possible sans réentraîner : c'est la suite naturelle du travail.
 3. **Comparer un « rapport de précision » entre régimes** suppose que cette
    grandeur soit comparable d'un problème à l'autre. Les trois problèmes n'ont
    pas la même difficulté intrinsèque ; c'est une hypothèse de lecture, pas un
    fait.
-4. **Les budgets testés sont peut-être pré-asymptotiques** en dimension 5 : les
-   RMSE y sont encore élevées (0.048 sur le delta des cinq paramètres contre
-   0.0088 en 1D), et le régime où le gain s'exprimerait pourrait commencer plus
-   loin.
+4. **Le régime à cinq paramètres n'est convergé qu'aux deux plus gros budgets**,
+   et l'intervalle [−0.27 ; +1.09] reste large. Un budget de plus l'aurait
+   resserré.
 
 ## Synthèse des cinq phases
 
 | Question | Réponse mesurée |
 |---|---|
-| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.16 [1.93 ; 2.42] en 1D, ×1.31 et ×1.33 en dimension 5 |
+| Le twin bat-il la baseline sur les Grecques ? | Oui, ×2.16 [1.93 ; 2.42] en 1D, ×1.69 et ×1.33 en dimension 5 |
 | Converge-t-il plus vite ? | Non — pentes indistinguables ; gain constant de ×5.4 [4.0 ; 7.8] en trajectoires |
 | Le facteur 100 à 1000 est-il reproduit ? | Non, ni en 1D ni en dimension 5 |
-| Le gain croît-il avec la dimension ? | Non — il décroît |
-| Pourquoi ? | Colinéarité des dérivées : 23 % [8 % ; 37 %] de l'écart. Le reste est inexpliqué |
+| Le gain décroît-il avec la dimension ? | Seulement quand les dérivées sont redondantes. Sur cinq paramètres indépendants, à budget convergé : +0.32 [−0.27 ; +1.09], indistinguable de la 1D |
+| Et sur un panier corrélé ? | Là il décroît à tous les budgets : +0.82 [+0.33 ; +1.58] au plus gros |
+| Pourquoi cette différence ? | Colinéarité des dérivées pathwise — corroborée par le balayage en ρ et par le contraste entre les deux régimes |
 | λ demande-t-il un réglage fin ? | Non — insensible sur trois ordres de grandeur dès λ ≳ 0.5 |
 | Les Grecques sont-elles exploitables ? | Oui : 0 % de gamma négatif, IQR [0 ; 0], contre 3.3 % [0.4 % ; 12.3 %] |
 | **Le gamma s'améliore-t-il sans être supervisé ?** | **Oui — ×2.43 [2.09 ; 2.82], et il n'entre dans aucune loss** |

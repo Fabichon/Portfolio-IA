@@ -12,7 +12,6 @@ __pycache__/
 #   exp3_pnl_brut.csv                 ->  python experiences/exp3_pnl_couverture.py
 # Les CSV de synthèse et les figures, eux, restent versionnés.
 resultats/dataset_partie3_trajectoires.csv
-resultats/dataset_partie3_reference_5d.csv
 resultats/dataset_partie3_parametres_5d.csv
 resultats/exp3_pnl_brut.csv
 

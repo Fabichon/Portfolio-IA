@@ -22,6 +22,7 @@ Lancement :  python experiences/controle_capacite.py
 
 from __future__ import annotations
 
+import argparse
 import csv
 import sys
 import time
@@ -42,12 +43,21 @@ from exp4_dimension import (  # noqa: E402
     executer_regime,
     points_test_panier,
     points_test_parametres,
+    relire_lignes,
 )
 
 LARGEUR_CONTROLE = 128  # contre 32 dans la configuration nominale
 
 
 def main() -> None:
+    analyseur = argparse.ArgumentParser(description="Contrôle de capacité de la phase 5")
+    analyseur.add_argument(
+        "--regime", choices=("parametres", "panier", "tous"), default="tous",
+        help="régime à (re)jouer ; les lignes de l'autre sont relues du CSV existant",
+    )
+    args = analyseur.parse_args()
+    a_jouer = {"parametres", "panier"} if args.regime == "tous" else {args.regime}
+
     cfg = charger_config()
     dispositif = appareil(cfg)
     sortie = dossier_resultats(cfg)
@@ -64,21 +74,23 @@ def main() -> None:
     print(f"Tout le reste est inchangé — mêmes données, même arrêt anticipé, "
           f"mêmes graines ({cfg['dimension']['n_graines']}).\n")
     depart = time.time()
-    lignes: list[dict] = []
-
-    print("=== Régime 1 : cinq paramètres ===")
-    gen_test = generateur(cfg["graine"] + 9999, dispositif)
-    X_test, exact = points_test_parametres(cfg, gen_test, dispositif)
-    executer_regime("parametres", generer_donnees_parametres, X_test, exact,
-                    cfg, dispositif, lignes)
-
-    print("\n=== Régime 2 : panier de cinq actifs ===")
-    gen_test = generateur(cfg["graine"] + 8888, dispositif)
-    X_test_p, exact_p = points_test_panier(cfg, gen_test, dispositif, sortie)
-    executer_regime("panier", generer_donnees_panier, X_test_p, exact_p,
-                    cfg, dispositif, lignes)
-
     chemin = sortie / "exp4_controle_capacite.csv"
+    lignes: list[dict] = relire_lignes(chemin, {"parametres", "panier"} - a_jouer)
+
+    if "parametres" in a_jouer:
+        print("=== Régime 1 : cinq paramètres ===")
+        gen_test = generateur(cfg["graine"] + 9999, dispositif)
+        X_test, exact = points_test_parametres(cfg, gen_test, dispositif)
+        executer_regime("parametres", generer_donnees_parametres, X_test, exact,
+                        cfg, dispositif, lignes)
+
+    if "panier" in a_jouer:
+        print("\n=== Régime 2 : panier de cinq actifs ===")
+        gen_test = generateur(cfg["graine"] + 8888, dispositif)
+        X_test_p, exact_p = points_test_panier(cfg, gen_test, dispositif, sortie)
+        executer_regime("panier", generer_donnees_panier, X_test_p, exact_p,
+                        cfg, dispositif, lignes)
+
     with open(chemin, "w", newline="", encoding="utf-8") as flux:
         redacteur = csv.DictWriter(flux, fieldnames=CHAMPS_CSV)
         redacteur.writeheader()

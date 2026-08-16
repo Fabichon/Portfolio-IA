@@ -1,0 +1,7 @@
+# Jeux de données générés, INTÉGRALEMENT REGÉNÉRABLES depuis la graine 42 :
+#   python generateur_crank_nicolson.py
+# Les versionner alourdirait le dépôt pour rien, et un fichier finit toujours par
+# se désynchroniser du code qui l'a produit. Le script et le protocole, eux,
+# restent versionnés — ce sont eux la source de vérité.
+donnees_communes.db
+donnees_communes_*.csv

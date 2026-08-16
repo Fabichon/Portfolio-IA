@@ -12,10 +12,15 @@ d'expérience : le fichier exporté contient donc exactement les trajectoires su
 lesquelles les modèles ont été entraînés, et non une seconde génération qui
 finirait par en différer.
 
-Quatre fichiers sont produits dans `resultats/`. Les deux premiers ne font
-varier que le spot (K, T, r, sigma figés au cas de référence) ; les deux
-suivants font varier les CINQ paramètres, ce que réclament les parties 1 et 2
-pour comparer une régression linéaire à sa version polynomiale.
+CE QUE CE SCRIPT N'EXPORTE PAS, ET POURQUOI. La vérité terrain analytique sur le
+domaine à cinq paramètres est produite par le générateur commun du groupe
+(`../donnees_communes/generateur_crank_nicolson.py`), qui livre le prix, les cinq
+dérivées et le gamma. Deux fichiers prétendant à la même chose sur le même
+domaine finiraient par diverger — c'est précisément le mode de panne que le
+protocole commun existe pour empêcher. Ce script n'exporte donc que ce qui est
+PROPRE à la partie 3 : des labels Monte Carlo bruités et leurs dérivées pathwise.
+
+Trois fichiers sont produits dans `resultats/` :
 
 1. `dataset_partie3_trajectoires.csv` — les données d'apprentissage, 1 entrée
    n_budget, graine, sous_ensemble, S0, payoff_actualise, delta_pathwise
@@ -28,16 +33,10 @@ pour comparer une régression linéaire à sa version polynomiale.
 2. `dataset_partie3_reference_bs.csv` — la vérité terrain analytique, 1 entrée
    S, prix, delta, vega, gamma sur la grille d'évaluation commune.
 
-3. `dataset_partie3_reference_5d.csv` — vérité terrain analytique, 5 entrées
-   sous_ensemble, S, K, T, r, sigma, prix, et les cinq dérivées + gamma.
-   Labels PROPRES (formule fermée). C'est LE fichier des parties 1 et 2 : on y
-   apprend `prix` à partir de `(S, K, T, r, sigma)`, et la colonne
-   `sous_ensemble` fait que les trois parties mesurent sur les mêmes points.
-
-4. `dataset_partie3_parametres_5d.csv` — les données différentielles, 5 entrées
-   Mêmes colonnes d'entrée, mais labels BRUITÉS (une trajectoire chacun) et
-   cinq dérivées pathwise. C'est le régime de la phase 5 ; il n'a d'intérêt
-   que pour reproduire la partie 3 elle-même.
+3. `dataset_partie3_parametres_5d.csv` — les données différentielles, 5 entrées
+   S, K, T, r, sigma, labels BRUITÉS (une trajectoire chacun) et cinq dérivées
+   pathwise. C'est le régime de la phase 5 ; il n'a d'intérêt que pour
+   reproduire la partie 3 elle-même.
 
 Lancement :  python experiences/exporter_dataset.py
              python experiences/exporter_dataset.py --seulement-5d
@@ -53,19 +52,11 @@ RACINE = Path(__file__).resolve().parent.parent
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
-import numpy as np
-import torch
-
 from src import analytique
 from src.config import appareil, charger_config, dossier_resultats, generateur
 from src.dimension import PARAMETRES, generer_donnees_parametres
 from src.evaluation import grille_test
 from src.simulateur import preparer_jeu, separer_entrainement_validation
-
-# Noms de colonnes des cinq dérivées premières, dans l'ordre canonique
-# PARAMETRES = (S, K, T, r, sigma). Cet ordre est celui du modèle : le
-# permuter donnerait des résultats faux mais plausibles.
-NOMS_DERIVEES = ("delta", "dV_dK", "dV_dT", "rho", "vega")
 
 
 def exporter_trajectoires(cfg, dispositif, chemin: Path) -> int:
@@ -113,66 +104,6 @@ def exporter_reference(cfg, chemin: Path) -> int:
                 [f"{s:.6f}"] + [f"{colonnes[c][i]:.8f}" for c in colonnes]
             )
     return len(S)
-
-
-def _tirage_uniforme_5d(cfg, n: int, gen) -> np.ndarray:
-    """Tire `n` points uniformes dans le pavé des cinq paramètres. Forme (n, 5).
-
-    Mêmes bornes que la phase 5 (`config.yaml`, section `dimension.parametres`)
-    et même ordre de colonnes : les fichiers partagés décrivent donc exactement
-    le domaine sur lequel la partie 3 a été mesurée.
-    """
-    bornes = cfg["dimension"]["parametres"]
-    colonnes = []
-    for cle in PARAMETRES:
-        bas, haut = bornes[cle]
-        colonnes.append(bas + torch.rand(n, 1, generator=gen) * (haut - bas))
-    return torch.cat(colonnes, dim=1).numpy()
-
-
-def exporter_reference_5d(cfg, dispositif, chemin: Path) -> tuple[int, int]:
-    """Table analytique à cinq paramètres, avec sa découpe entraînement / test.
-
-    C'est le fichier destiné aux parties 1 et 2. Les labels sont ceux de la
-    FORMULE FERMÉE, donc propres : on compare une régression linéaire à sa
-    version polynomiale sans que le bruit Monte Carlo vienne s'en mêler.
-
-    La découpe est écrite dans le fichier plutôt que laissée à chacun. Deux
-    découpes différentes rendraient les RMSE des trois parties incomparables,
-    et l'écart passerait pour un effet de méthode.
-
-    Retour : (nb de lignes d'entraînement, nb de lignes de test).
-    """
-    par = cfg["export"]
-    n = int(par["n_points_5d"])
-    gen = generateur(int(cfg["graine"]) + 7777, torch.device("cpu"))
-
-    X = _tirage_uniforme_5d(cfg, n, gen)
-    args = [X[:, i] for i in range(len(PARAMETRES))]
-    exact = analytique.toutes_derivees(*args)
-    prix = analytique.prix_call(*args)
-    gamma = analytique.gamma_call(*args)
-
-    # Découpe tirée du même flux : elle se rejoue à l'identique.
-    n_test = int(round(float(par["fraction_test"]) * n))
-    permutation = torch.randperm(n, generator=gen).numpy()
-    est_test = np.zeros(n, dtype=bool)
-    est_test[permutation[:n_test]] = True
-
-    with open(chemin, "w", newline="", encoding="utf-8") as flux:
-        redacteur = csv.writer(flux)
-        redacteur.writerow(
-            ["sous_ensemble", *PARAMETRES, "prix", *NOMS_DERIVEES, "gamma"]
-        )
-        for i in range(n):
-            redacteur.writerow(
-                ["test" if est_test[i] else "entrainement"]
-                + [f"{X[i, j]:.6f}" for j in range(len(PARAMETRES))]
-                + [f"{prix[i]:.8f}"]
-                + [f"{exact[c][i]:.8f}" for c in PARAMETRES]
-                + [f"{gamma[i]:.8f}"]
-            )
-    return n - n_test, n_test
 
 
 def exporter_parametres_5d(cfg, dispositif, chemin: Path) -> int:
@@ -234,17 +165,14 @@ def main() -> None:
         m = exporter_reference(cfg, chemin_ref)
         print(f"{m:7d} points de grille    -> {chemin_ref.name}")
 
-    chemin_ref5 = sortie / "dataset_partie3_reference_5d.csv"
-    n_train, n_test = exporter_reference_5d(cfg, dispositif, chemin_ref5)
-    print(f"{n_train + n_test:7d} points analytiques  -> {chemin_ref5.name}  "
-          f"({n_train} entraînement / {n_test} test)")
-
     chemin_par5 = sortie / "dataset_partie3_parametres_5d.csv"
     n5 = exporter_parametres_5d(cfg, dispositif, chemin_par5)
     print(f"{n5:7d} trajectoires 5D     -> {chemin_par5.name}")
 
     bornes = cfg["dimension"]["parametres"]
-    domaine = "  ".join(f"{c} ∈ [{bornes[c][0]}, {bornes[c][1]}]" for c in PARAMETRES)
+    # On parcourt les clés du YAML et non `PARAMETRES` : le domaine est déclaré
+    # en (S, moneyness, ...) alors que le modèle prend (S, K, ...) en entrée.
+    domaine = "  ".join(f"{c} ∈ [{bas}, {haut}]" for c, (bas, haut) in bornes.items())
     print(
         f"\nJeux à UNE entrée — paramètres figés : K = {ref['K']}, T = {ref['T']}, "
         f"r = {ref['r']}, sigma = {ref['sigma']}\n"
