@@ -241,9 +241,15 @@ voir `partie3_differential_ml/resultats/LISEZ-MOI-dataset.md`.
 
 ```bash
 cd donnees_communes
+python prise_en_main.py                                 # commencez par là
 python generateur_crank_nicolson.py --porte-seulement   # la porte, seule
 python generateur_crank_nicolson.py                     # 10 000 points par table
 python verifier_accord.py                               # les trois chaînes
 ```
+
+`prise_en_main.py` lit le jeu dans les deux formats, ajuste une régression
+linéaire puis polynomiale, et reproduit le piège des colonnes constantes. C'est
+le squelette minimal qui prouve que les données se consomment — copiez-en ce qui
+vous sert.
 
 Rien n'est versionné : tout se reconstruit à l'identique depuis la graine 42.
