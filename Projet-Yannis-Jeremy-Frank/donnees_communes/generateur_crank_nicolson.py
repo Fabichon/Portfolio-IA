@@ -167,7 +167,16 @@ def methode_crank_nicolson_black_scholes(
 
     # Matrice BANDE plutôt que dense : `np.diag` construisait une matrice
     # (n−1)×(n−1) pleine, soit une factorisation LU en O(n³) et 32 Mo pour
-    # n = 2000. `solve_banded` est en O(n).
+    # n = 2000. `solve_banded` est en O(n). Ce n'est pas un gain de vitesse
+    # absolu — la version d'origine, sur sa grille grossière, était 2,5 fois plus
+    # rapide — c'est ce qui rend la grille fine ABORDABLE : 88 ms par point en
+    # dense à n = 1000 contre 7,5 ms en bande à n = 2000.
+    #
+    # À AMÉLIORER, et l'idée vient de la version d'origine : celle-ci
+    # factorisait sa matrice une seule fois hors de la boucle en temps
+    # (`lu_factor` / `lu_solve`), alors que `solve_banded` refactorise à chaque
+    # pas. La matrice étant constante ici, réappliquer cette optimisation
+    # gagnerait un facteur proche de 2.
     ab = np.zeros((3, n - 1))
     ab[0, 1:] = -c
     ab[1, :] = 1.0 - b

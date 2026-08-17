@@ -167,9 +167,29 @@ Résultat mesuré sur le domaine commun, 10 000 points, prix moyen 21,79 € :
 | médiane \|erreur\| | 0,50 € | **0,000079 €** |
 | maximum \|erreur\| | 32,9 € | **0,0027 €** |
 
-Trois ordres de grandeur, et **plus rapide** qu'avant : les matrices denses
-`np.diag` (LU en O(n³), 32 Mo à n = 2000) sont remplacées par `solve_banded`, en
-O(n). Environ 7,4 ms par point, soit 1,2 min pour 10 000 points.
+Trois ordres de grandeur sur l'erreur. **Le coût en temps, lui, monte** — et il
+faut le dire dans ce sens :
+
+| version | temps par point (cas ATM) |
+|---|---|
+| origine, `n = 150`, matrices denses | **3,0 ms** |
+| origine, `n = 1000`, matrices denses | 88,2 ms |
+| corrigée, `n = 2000`, matrice bande | **7,5 ms** |
+
+La version corrigée est **2,5 fois plus lente** que l'originale. L'originale était
+rapide parce que sa grille était grossière, et cette grossièreté *était* le défaut.
+
+Ce que le passage en matrice bande apporte n'est donc pas de la vitesse absolue,
+c'est de rendre la grille fine **abordable** : à résolution comparable, on passe de
+88 ms à 7,5 ms par point. Sans ça, une grille de 2000 points coûterait une LU dense
+en O(n³) et 32 Mo de mémoire, et le jeu de 10 000 points prendrait des heures.
+Au réglage retenu il prend **1,2 min**.
+
+*Crédit où il est dû :* la version d'origine factorisait sa matrice **une seule
+fois** hors de la boucle en temps (`lu_factor` puis `lu_solve`), ce qui est la
+bonne optimisation. `solve_banded` refactorise à chaque pas ; réappliquer l'idée
+d'origine à la version bande gagnerait encore un facteur proche de 2. Ce n'est pas
+fait.
 
 Remarque utile au rapport : le nombre de pas de **temps** n'a aucun effet mesurable
 (erreur identique de m = 100 à m = 800). Crank-Nicolson est d'ordre 2 en temps et
