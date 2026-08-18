@@ -29,6 +29,10 @@ déclarerait un désaccord dès qu'on augmente le nombre de points ou un accord 
 qu'on le baisse. On la compare à son erreur-type, c'est-à-dire qu'on teste si
 l'écart est explicable par le bruit d'échantillonnage.
 
+Ce fichier est aussi envoyé seul, sans le reste du dépôt. Dans ce cas il ne peut
+tester que le critère B — le seul dont un destinataire ait besoin pour savoir si
+les prix qu'il a reçus sont fiables. Il le signale au lieu de planter.
+
 Lancement :  python verifier_accord.py
              python verifier_accord.py --n-points 20 --n-trajectoires 100000
 """
@@ -54,8 +58,18 @@ from generateur_crank_nicolson import (  # noqa: E402
     prix_black_scholes,
     sensibilites_black_scholes,
 )
-from src import analytique  # noqa: E402
-from src.dimension import echantillonner_parametres  # noqa: E402
+# La partie 3 n'est pas toujours là : ce fichier voyage seul dans l'archive
+# envoyée au groupe. Sans elle, les critères A et C ne sont pas mesurables — on
+# le DIT au lieu de planter, et on garde le critère B, qui est celui dont un
+# destinataire a besoin pour savoir si ses données sont bonnes.
+try:
+    from src import analytique  # noqa: E402
+    from src.dimension import echantillonner_parametres  # noqa: E402
+    PARTIE3_DISPONIBLE = True
+except ModuleNotFoundError:
+    analytique = None
+    echantillonner_parametres = None
+    PARTIE3_DISPONIBLE = False
 
 TOL_FORMULES = 1.0e-10  # critère A : deux implémentations de la même formule
 TOL_CRANK_NICOLSON = 1.0e-2  # critère B : en euros
@@ -106,28 +120,38 @@ def main() -> None:
     # ------------------------------------------------------------------
     args_bs = (X["S"], X["K"], X["T"], X["r"], X["sigma"])
     exact_local = np.asarray(prix_black_scholes(*args_bs))
-    exact_partie3 = np.asarray(analytique.prix_call(*args_bs))
-    delta_exact = np.asarray(analytique.delta_call(*args_bs))
-
     sens_local = sensibilites_black_scholes(*args_bs)
-    sens_partie3 = analytique.toutes_derivees(*args_bs)
-    sens_partie3["gamma"] = analytique.gamma_call(*args_bs)
-    # `toutes_derivees` nomme ses clés par la variable dérivée (S, K, T, r,
-    # sigma) ; le fichier commun les nomme par leur nom de marché.
-    correspondance = {"delta": "S", "dV_dK": "K", "dV_dT": "T",
-                      "rho": "r", "vega": "sigma", "gamma": "gamma"}
 
-    ecarts = {"prix": np.abs(exact_local - exact_partie3).max()}
-    for nom, cle in correspondance.items():
-        ecarts[nom] = np.abs(
-            np.asarray(sens_local[nom]) - np.asarray(sens_partie3[cle])
-        ).max()
+    if PARTIE3_DISPONIBLE:
+        exact_reference = np.asarray(analytique.prix_call(*args_bs))
+        delta_exact = np.asarray(analytique.delta_call(*args_bs))
+        sens_partie3 = analytique.toutes_derivees(*args_bs)
+        sens_partie3["gamma"] = analytique.gamma_call(*args_bs)
+        # `toutes_derivees` nomme ses clés par la variable dérivée (S, K, T, r,
+        # sigma) ; le fichier commun les nomme par leur nom de marché.
+        correspondance = {"delta": "S", "dV_dK": "K", "dV_dT": "T",
+                          "rho": "r", "vega": "sigma", "gamma": "gamma"}
 
-    print("\n① / ②  Les deux implémentations de la formule fermée")
-    for nom, ecart in ecarts.items():
-        print(f"    {nom:<8} écart maximal {ecart:.3e}")
-    print(f"    (tolérance {TOL_FORMULES:.0e})")
-    critere_a = max(ecarts.values()) <= TOL_FORMULES
+        ecarts = {"prix": np.abs(exact_local - exact_reference).max()}
+        for nom, cle in correspondance.items():
+            ecarts[nom] = np.abs(
+                np.asarray(sens_local[nom]) - np.asarray(sens_partie3[cle])
+            ).max()
+
+        print("\n① / ②  Les deux implémentations de la formule fermée")
+        for nom, ecart in ecarts.items():
+            print(f"    {nom:<8} écart maximal {ecart:.3e}")
+        print(f"    (tolérance {TOL_FORMULES:.0e})")
+        critere_a = max(ecarts.values()) <= TOL_FORMULES
+    else:
+        # Une seule implémentation présente : il n'y a rien à recouper.
+        exact_reference = exact_local
+        delta_exact = np.asarray(sens_local["delta"])
+        critere_a = None
+        print("\n① / ②  Les deux implémentations de la formule fermée")
+        print("    NON TESTÉ — la partie 3 n'est pas à côté de ce fichier.")
+        print("    Ce critère recoupe deux implémentations indépendantes ;")
+        print("    avec une seule, il n'y a rien à comparer.")
 
     # ------------------------------------------------------------------
     # Critère B — Crank-Nicolson contre la formule fermée
@@ -138,7 +162,7 @@ def main() -> None:
         )
         for i in range(args.n_points)
     ])
-    ecart_cn = prix_cn - exact_partie3
+    ecart_cn = prix_cn - exact_reference
 
     print("\n①  Crank-Nicolson contre la formule fermée")
     print(f"    moyenne {np.mean(ecart_cn):+.6f} €   écart-type {np.std(ecart_cn):.6f} €")
@@ -149,6 +173,22 @@ def main() -> None:
     # ------------------------------------------------------------------
     # Critère C — la chaîne Monte Carlo de la partie 3
     # ------------------------------------------------------------------
+    if not PARTIE3_DISPONIBLE:
+        critere_c = None
+        print("\n③  Monte Carlo différentiable")
+        print("    NON TESTÉ — cette chaîne EST le code de la partie 3.")
+        print("\n" + "=" * 68)
+        print(f"  {'PASSÉ ' if critere_b else 'ÉCHOUÉ'}  B  Crank-Nicolson conforme")
+        print("  IGNORÉ  A et C — nécessitent le dépôt complet de la partie 3")
+        print("=" * 68)
+        if not critere_b:
+            raise SystemExit(
+                "\nCrank-Nicolson ne reproduit pas la formule fermée : les prix "
+                "du fichier commun ne sont pas fiables."
+            )
+        print("\nCrank-Nicolson est conforme. Vos données sont bonnes.")
+        return
+
     print(f"\n③  Monte Carlo différentiable, {args.n_trajectoires} trajectoires par point")
     generateur = torch.Generator()
     generateur.manual_seed(args.graine)
@@ -159,7 +199,7 @@ def main() -> None:
         prix_mc, et_prix, delta_mc, et_delta = chaine_monte_carlo(
             point, args.n_trajectoires, generateur
         )
-        ecarts_prix.append((prix_mc - exact_partie3[i]) / et_prix)
+        ecarts_prix.append((prix_mc - exact_reference[i]) / et_prix)
         ecarts_delta.append((delta_mc - delta_exact[i]) / et_delta)
 
     ecarts_prix = np.array(ecarts_prix)
