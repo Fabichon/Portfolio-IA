@@ -5,3 +5,4 @@
 # restent versionnés — ce sont eux la source de vérité.
 donnees_communes.db
 donnees_communes_*.csv
+exemple_predictions.csv
