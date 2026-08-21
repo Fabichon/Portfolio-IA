@@ -1,0 +1,1266 @@
+% =====================================================================
+%  Rapport de groupe — Projet IA, M1 MACIA, CY Cergy Paris Université
+%  Compilation : tectonic -X compile rapport_groupe.tex
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{encadre}{HTML}{F4F6F8}
+\definecolor{bordure}{HTML}{4A6785}
+\definecolor{alerte}{HTML}{8B3A3A}
+
+% Encadré « ce qu'il faut retenir »
+\newtcolorbox{retenir}[1][]{
+  colback=encadre, colframe=bordure, boxrule=0.4pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\bfseries, title={#1}, breakable}
+
+% Encadré d'avertissement méthodologique
+\newtcolorbox{avertissement}[1][]{
+  colback=white, colframe=alerte, boxrule=0.6pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\bfseries, title={#1}, breakable}
+
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries}{\chaptertitlename\ \thechapter}{12pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{-20pt}{24pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\eur}{\,\euro}
+\usepackage{eurosym}
+
+\hypersetup{
+  pdftitle={Analyse comparative de trois approches d'apprentissage du prix d'une option},
+  pdfauthor={Jérémie Andry, Franck Danielou, Yannis Kouyaté}}
+
+% =====================================================================
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+
+{\Large\scshape Master 1 MACIA \\ CY Cergy Paris Université\par}
+
+\vspace{2.5cm}
+
+{\LARGE\bfseries Analyse comparative de trois approches\\[0.4em]
+d'apprentissage du prix d'une option\par}
+
+\vspace{0.8cm}
+
+{\large\itshape Différences finies, réseaux informés par la physique\\
+et apprentissage différentiel\par}
+
+\vspace{2.5cm}
+
+{\large
+Jérémie \textsc{Andry} \quad---\quad
+Franck \textsc{Danielou} \quad---\quad
+Yannis \textsc{Kouyaté}\par}
+
+\vspace{2cm}
+
+\begin{minipage}{0.82\textwidth}
+\small
+\begin{center}
+Le prix d'une option européenne admet une formule fermée. C'est précisément
+ce qui en fait un banc d'essai : toute méthode d'apprentissage peut y être
+confrontée à une vérité connue. Nous comparons trois façons d'apprendre cette
+surface de prix --- une résolution par différences finies suivie de régressions,
+un réseau contraint par l'équation aux dérivées partielles, et un réseau
+entraîné conjointement sur le prix et ses dérivées --- sur un jeu de données,
+un domaine et un protocole de mesure communs.
+\end{center}
+\end{minipage}
+
+\vfill
+{\large Août 2026\par}
+\end{titlepage}
+
+\tableofcontents
+
+% =====================================================================
+\chapter*{Avant-propos : comment lire ce document}
+\addcontentsline{toc}{chapter}{Avant-propos}
+\markboth{Avant-propos}{}
+
+Ce rapport rassemble quatre travaux menés séparément puis confrontés. Sa
+structure suit cette histoire.
+
+Le chapitre~\ref{ch:intro} pose le problème commun et explique pourquoi un
+produit dont on connaît la solution exacte est le bon terrain d'essai. Le
+chapitre~\ref{ch:socle} décrit le \emph{socle commun} : le domaine, le jeu de
+données, la découpe et le protocole de mesure que les trois parties partagent.
+Sans lui, un écart entre nos trois méthodes serait indiscernable d'un écart
+entre nos trois jeux de données.
+
+Les chapitres~\ref{ch:p1}, \ref{ch:p2} et~\ref{ch:p3} présentent les trois
+approches. Le chapitre~\ref{ch:p4} les confronte et conclut.
+
+\begin{avertissement}[Sur la paternité des chapitres]
+Chaque partie a été conçue, codée et rédigée par son auteur. Les
+chapitres~\ref{ch:p1} et~\ref{ch:p2} de ce document de synthèse ont été
+\emph{rédigés à partir} des rapports individuels remis par Jérémie Andry et
+Yannis Kouyaté, dans le but de produire un document homogène. Les résultats,
+les choix de méthode et les conclusions y sont les leurs ; la mise en forme et
+les renvois entre chapitres sont le fait de la compilation. Chaque auteur doit
+relire et valider son chapitre avant remise.
+\end{avertissement}
+
+% =====================================================================
+\chapter{Le problème commun}
+\label{ch:intro}
+
+\section{Ce que l'on cherche à apprendre}
+
+Une option d'achat européenne (\emph{call}) donne le droit, et non
+l'obligation, d'acheter un actif à un prix fixé $K$ à une date future $T$.
+Sous le modèle de Black--Scholes, l'actif sous-jacent suit
+\begin{equation}
+\mathrm{d}S_t = \mu S_t\,\mathrm{d}t + \sigma S_t\,\mathrm{d}W_t ,
+\end{equation}
+et le prix du call admet une expression fermée :
+\begin{equation}
+C(S,K,T,r,\sigma) = S\,N(d_1) - K e^{-rT} N(d_2),
+\qquad
+d_{1,2} = \frac{\ln(S/K) + (r \pm \tfrac12\sigma^2)T}{\sigma\sqrt{T}} .
+\label{eq:bs}
+\end{equation}
+
+Apprendre une fonction dont on connaît la formule peut sembler vain. Ce n'est
+pas le cas, et pour deux raisons. La première est méthodologique : disposer de
+la solution exacte permet de mesurer l'erreur d'une méthode d'apprentissage
+\emph{au lieu de la supposer}. La seconde est pratique : les produits pour
+lesquels une banque a réellement besoin d'un modèle rapide --- options
+américaines, paniers en grande dimension, produits exotiques --- n'ont pas de
+formule fermée, et la seule façon d'y avoir confiance est d'avoir validé la
+chaîne complète sur un cas où la vérité est connue.
+
+\section{Les dérivées ne sont pas un sous-produit}
+
+Un desk de marché n'utilise pas le prix d'une option pour se couvrir. Il
+utilise ses dérivées, appelées \emph{Grecques} :
+\begin{equation}
+\Delta = \frac{\partial C}{\partial S},\qquad
+\Gamma = \frac{\partial^2 C}{\partial S^2},\qquad
+\mathcal{V} = \frac{\partial C}{\partial \sigma},\qquad
+\rho = \frac{\partial C}{\partial r},\qquad
+\Theta = \frac{\partial C}{\partial t}.
+\end{equation}
+
+Le delta fixe la quantité d'actif à détenir pour neutraliser le risque de
+première ordre. Le gamma mesure la convexité du prix, donc la fréquence à
+laquelle cette couverture doit être réajustée.
+
+C'est le point qui structure tout ce rapport : \textbf{rien ne garantit qu'un
+modèle précis sur le prix soit précis sur ses dérivées}. Une fonction peut
+passer près de tous les points d'un échantillon en oscillant entre eux : les
+valeurs sont bonnes, les pentes sont fausses. Les trois parties abordent cette
+difficulté par trois voies différentes.
+
+\section{Les trois approches, et ce qui les distingue}
+
+\begin{table}[h]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\toprule
+& \textbf{Partie 1 --- Andry} & \textbf{Partie 2 --- Kouyaté} & \textbf{Partie 3 --- Danielou} \\
+\midrule
+Principe &
+Résoudre l'EDP par différences finies, puis régresser sur les prix obtenus &
+Minimiser le résidu de l'EDP directement dans la perte du réseau &
+Entraîner un réseau sur le prix \emph{et} son gradient \\[0.4em]
+Étiquettes &
+Requises (Crank--Nicolson) &
+\textbf{Aucune} &
+Requises (Monte Carlo) \\[0.4em]
+Dérivées &
+Implicites, portées par le degré du polynôme &
+Par différentiation automatique &
+Fournies comme cibles d'apprentissage \\[0.4em]
+Question posée &
+Que faut-il à un modèle pour représenter la convexité ? &
+Le système de coordonnées gouverne-t-il la précision ? &
+Que rapporte l'ajout des dérivées, à budget égal ? \\
+\bottomrule
+\end{tabular}
+\caption{Les trois approches confrontées dans ce rapport.}
+\end{table}
+
+Ces trois questions ne sont pas interchangeables, et le
+chapitre~\ref{ch:p4} explique pourquoi la troisième ne se mesure pas avec le
+même instrument que les deux premières.
+
+% =====================================================================
+\chapter{Le socle commun : données, domaine, protocole}
+\label{ch:socle}
+
+\begin{retenir}[Pourquoi ce chapitre existe]
+Trois méthodes comparées sur trois jeux de données différents ne sont pas
+comparées du tout : l'écart mesuré entre elles confondrait un effet de méthode
+et un effet de données. Ce chapitre décrit ce qui a été verrouillé pour que la
+comparaison du chapitre~\ref{ch:p4} ait un sens.
+\end{retenir}
+
+\section{Le domaine}
+
+Toutes les options de ce rapport sont tirées dans le même domaine :
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+$S_0$ & $[50, 150]$\eur \\
+$K$ & $= m\,S_0$, avec la \emph{moneyness} $m \in [0{,}7\,;\,1{,}3]$ \\
+$T$ & $[0{,}25\,;\,2]$ ans \\
+$r$ & $[1\,\%\,;\,8\,\%]$ \\
+$\sigma$ & $[10\,\%\,;\,80\,\%]$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le paramétrage du strike par la moneyness plutôt que par un intervalle
+indépendant est un choix : il garantit que chaque option tirée est
+financièrement plausible, alors qu'un tirage indépendant de $S_0$ et $K$
+produirait des options très en dehors de la monnaie dont le prix est
+numériquement nul.
+
+La borne haute de volatilité, $\sigma = 80\,\%$, est le point dur du domaine.
+Elle est atteinte en pratique sur des sous-jacents très volatils, et elle a
+des conséquences numériques que les chapitres~\ref{ch:p1} et~\ref{ch:p2}
+détaillent : à $T = 2$ ans, l'écart-type du log-rendement vaut
+$\sigma\sqrt{T} = 1{,}13$, et le prix dépend du spot sur plus de deux ordres
+de grandeur autour du strike.
+
+\section{Le jeu de données}
+
+Le jeu commun comporte \textbf{20\,000 lignes} réparties en deux tables de
+10\,000, chacune découpée en 8\,000 lignes d'entraînement et 2\,000 lignes de
+test :
+
+\begin{itemize}[leftmargin=1.4em]
+\item \texttt{options\_aleatoires} --- les cinq paramètres varient. C'est la
+table de travail.
+\item \texttt{options\_fixes} --- $K$, $T$, $r$ et $\sigma$ sont figés, seul
+$S_0$ varie. Elle sert à isoler visuellement l'effet de la convexité.
+\end{itemize}
+
+Chaque ligne porte les cinq paramètres, le prix calculé par Crank--Nicolson,
+le prix exact par la formule~\eqref{eq:bs}, et les six sensibilités exactes.
+Trois colonnes de métadonnées (\texttt{n\_espace}, \texttt{m\_temps},
+\texttt{largeur\_log}) décrivent le solveur ; elles sont \textbf{constantes} et
+ne doivent jamais servir de variables explicatives --- une colonne constante
+est colinéaire au terme constant et rend la matrice de conception singulière.
+
+\section{Trois règles, et une porte de validation}
+
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{Le domaine} ci-dessus, pour tout le monde.
+\item \textbf{La découpe} entraînement/test est écrite dans le fichier, dans une
+colonne \texttt{sous\_ensemble}. Personne ne refait la sienne.
+\item \textbf{La mesure} se fait sur les 2\,000 lignes de test, contre le prix
+exact, avec un intervalle de confiance par bootstrap.
+\end{enumerate}
+
+À quoi s'ajoute une \emph{porte de validation} bloquante. Le call de référence
+$S_0 = K = 100$\eur, $T = 1$, $r = 5\,\%$, $\sigma = 20\,\%$ vaut
+$10{,}4506$\eur\ par la formule fermée. Tout générateur de données doit
+retrouver cette valeur à $10^{-3}$ près, sans quoi il refuse d'écrire quoi que
+ce soit. Cette porte a effectivement servi : elle a détecté deux réglages de
+grille insuffisants au cours du projet.
+
+\section{Le repère à battre}
+
+Une régression polynomiale de degré 2 sur les cinq paramètres, ajustée sur les
+8\,000 lignes d'entraînement et mesurée sur les 2\,000 lignes de test, donne
+une erreur quadratique moyenne de
+\[
+\text{RMSE} = 1{,}1338\eur \qquad \text{IC } 95\,\% : [1{,}0691\,;\,1{,}2032].
+\]
+
+Ce n'est pas un résultat, c'est un \textbf{plancher gratuit} : vingt et un
+coefficients et deux millisecondes de calcul. Toute méthode qui ne fait pas
+mieux doit être expliquée plutôt que présentée.
+
+\begin{avertissement}[Une limite du protocole, énoncée d'emblée]
+Le protocole commun mesure une seule source d'incertitude : le tirage du jeu de
+test, soit environ $\pm 6\,\%$ sur le RMSE. Il en manque une seconde, qui
+concerne les deux parties employant des réseaux de neurones : le \textbf{tirage
+de l'initialisation}. Les mesures du chapitre~\ref{ch:p2} montrent un facteur
+$\sim 2$ entre trois graines --- bien plus large que la bande du bootstrap.
+Cette incertitude-là n'est pas capturée par le tableau final, et il faut le
+savoir pour le lire.
+\end{avertissement}
+
+\section{Ce qui n'a pas été fait dans l'ordre}
+
+Le cadrage initial prévoyait de figer ce protocole \emph{avant} d'écrire du
+code. Cela n'a pas été fait : chaque partie a d'abord produit ses propres
+données, et l'unification est intervenue ensuite. Elle a coûté une reprise du
+générateur de la partie~1, une reprise du domaine de la partie~3, et la
+réécriture d'un test de conformité.
+
+Nous l'écrivons plutôt que de le taire, parce que c'est la leçon
+méthodologique la plus transférable de ce projet : \emph{le protocole de
+données est une décision d'architecture, pas une formalité administrative}.
+
+% =====================================================================
+\chapter{Différences finies et régressions polynomiales}
+\label{ch:p1}
+
+\begin{flushright}\itshape Partie 1 --- Jérémie Andry\end{flushright}
+
+\begin{retenir}[La question de cette partie]
+Que faut-il à un modèle de régression pour représenter la surface de prix d'un
+call ? La réponse est un énoncé sur la \emph{convexité} : un modèle qui ne peut
+pas produire de courbure ne peut pas produire de gamma, et son erreur ne vient
+pas d'un manque de données mais d'une impossibilité structurelle.
+\end{retenir}
+
+\section{La vérité terrain par Crank--Nicolson}
+
+Le prix d'un call vérifie l'équation de Black--Scholes qui, écrite en temps
+restant $\tau = T - t$, devient une équation à condition initiale :
+\begin{equation}
+\frac{\partial V}{\partial \tau}
+= \tfrac12 \sigma^2 S^2 \frac{\partial^2 V}{\partial S^2}
++ r S \frac{\partial V}{\partial S} - rV,
+\qquad V(S,0) = (S-K)^+ .
+\label{eq:edp}
+\end{equation}
+
+Le schéma de Crank--Nicolson discrétise~\eqref{eq:edp} en prenant la moyenne
+d'un pas explicite et d'un pas implicite. Il est d'ordre deux en temps comme en
+espace et inconditionnellement stable, ce qui autorise un pas de temps confortable
+sans que la solution ne diverge.
+
+Bien que le call européen se calcule directement par~\eqref{eq:bs}, résoudre
+l'EDP a un intérêt propre : cela valide la chaîne de calcul complète avant de
+l'appliquer à des produits dépourvus de formule fermée --- options américaines
+ou exotiques --- pour lesquels cette chaîne serait le seul recours.
+
+\subsection*{Trois optimisations, et ce qu'elles corrigent}
+
+\paragraph{Le passage au log-cours.} Sur une grille uniforme en $S$, les
+coefficients issus de~\eqref{eq:edp} varient comme $\sigma^2 i^2$ : ils
+changent d'un facteur $n^2$ d'un bout à l'autre de la grille. En posant
+$x = \ln S$, l'équation devient
+\begin{equation}
+\frac{\partial V}{\partial \tau}
+= \tfrac12\sigma^2 \frac{\partial^2 V}{\partial x^2}
++ \Bigl(r - \tfrac12\sigma^2\Bigr)\frac{\partial V}{\partial x} - rV ,
+\label{eq:edplog}
+\end{equation}
+soit une équation à \textbf{coefficients constants}. Les trois coefficients du
+schéma ne dépendent plus de l'indice :
+\[
+a = \tfrac{\Delta\tau}{2}\Bigl(\tfrac{\alpha}{\Delta x^2} - \tfrac{\beta}{2\Delta x}\Bigr),\quad
+b = \tfrac{\Delta\tau}{2}\Bigl(-\tfrac{2\alpha}{\Delta x^2} - r\Bigr),\quad
+c = \tfrac{\Delta\tau}{2}\Bigl(\tfrac{\alpha}{\Delta x^2} + \tfrac{\beta}{2\Delta x}\Bigr),
+\]
+avec $\alpha = \sigma^2/2$ et $\beta = r - \sigma^2/2$.
+
+\paragraph{La grille adaptative.} Le domaine à couvrir n'est pas un multiple du
+strike mais un nombre d'écarts-types de log-rendement. Les bornes sont donc
+prises en $\ln K \pm c\,\sigma\sqrt{\tau}$, ce qui les fait s'ajuster
+automatiquement à la volatilité et à la maturité. Une troncature en
+$S_{\max} = 3K$ à $4K$, réglage naturel en variable $S$, devient
+irréalisable sur ce domaine : à $\sigma = 0{,}80$, $T = 2$ et $K = 150$, il
+faudrait $S_{\max} \approx 1{,}3 \times 10^6$\eur.
+
+\paragraph{La factorisation préalable.} La matrice du système linéaire ne
+dépend pas du pas de temps. La factoriser \emph{une seule fois} avant la boucle
+temporelle, au lieu de résoudre le système de zéro à chaque pas, divise par deux
+le temps d'exécution par contrat.
+
+\section{Génération des données}
+
+Le script échantillonne 10\,000 contrats sur le domaine du
+chapitre~\ref{ch:socle}, calcule pour chacun le prix cible par le solveur, et
+persiste l'ensemble dans une base SQLite --- ce qui évite de réexécuter les
+résolutions d'EDP à chaque session de travail. Une seconde table fige les
+conditions de marché ($K = 100$, $T = 1$, $r = 5\,\%$, $\sigma = 20\,\%$) afin
+d'isoler l'effet propre du sous-jacent.
+
+\section{Estimation : équation normale et descente de gradient}
+
+La minimisation des moindres carrés admet la solution analytique
+\begin{equation}
+\theta^\star = (X^\top X)^{-1} X^\top y ,
+\end{equation}
+calculée en pratique par décomposition en valeurs singulières
+(\texttt{lstsq}) plutôt que par inversion directe, pour la stabilité numérique.
+Cette voie a deux limites : un coût en $O(p^3)$ lorsque le nombre de variables
+$p$ croît, et l'obligation de tenir toute la matrice $X$ en mémoire.
+
+L'alternative itérative met à jour les poids selon
+\begin{equation}
+\theta^{(t+1)} = \theta^{(t)} - \frac{\alpha}{N}\, X^\top\!\left(X\theta^{(t)} - y\right),
+\end{equation}
+avec une condition de convergence $\alpha < 2/\lambda_{\max}\!\left(\frac1N X^\top X\right)$.
+Deux variantes traitent les grands volumes : la descente stochastique, rapide
+mais bruitée, et le mini-batch, qui équilibre stabilité et parallélisation.
+
+\section{Les cinq modèles}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}clcr@{}}
+\toprule
+\textbf{Modèle} & \textbf{Forme} & \textbf{Données} & \textbf{RMSE} \\
+\midrule
+1 & Linéaire multi-paramétrique & 5 paramètres & $3{,}7643$\eur \\
+2 & Quadratique sans interactions & 5 paramètres & $3{,}7616$\eur \\
+3 & Quadratique avec interactions & 5 paramètres & $\mathbf{1{,}1479}$\eur \\
+4 & Linéaire en $S_0$ & $S_0$ seul & $5{,}3090$\eur \\
+5 & Quadratique en $S_0$ & $S_0$ seul & $\mathbf{0{,}7206}$\eur \\
+\bottomrule
+\end{tabular}
+\caption{Les cinq modèles de la partie~1. Les modèles 4 et 5, entraînés à
+paramètres figés, isolent l'effet de la convexité.}
+\end{table}
+
+\paragraph{Modèle 1 --- l'absence de courbure.} En imposant une sensibilité
+constante $\partial \hat y/\partial S_0 = \theta_1 \approx 0{,}61$, le modèle
+fige le delta à une valeur moyenne. La dérivée seconde étant nulle par
+construction, le gamma est ignoré : le biais est structurel, et le modèle
+produit des prédictions négatives lorsque $S_0 \to 0$.
+
+\paragraph{Modèle 2 --- pourquoi l'ajout de carrés ne suffit pas.} Ajouter
+$S_0^2$ et $\sigma^2$ isolément ne change presque rien ($3{,}7616$ contre
+$3{,}7643$\eur). L'hypothèse de séparabilité additive impose
+$\partial^2 \hat y / \partial S_0 \partial \sigma = 0$, alors que le gamma
+dépend directement des autres paramètres :
+\begin{equation}
+\Gamma = \frac{N'(d_1)}{S_0\,\sigma\sqrt{T}} .
+\end{equation}
+Un terme quadratique en $S_0^2$ incapable de s'adapter à la volatilité est
+neutralisé par l'optimisation, qui annule son coefficient et ramène le modèle
+à l'état linéaire.
+
+\paragraph{Modèle 3 --- les termes croisés.} L'ajout des produits $x_i x_j$
+divise l'erreur par plus de trois. Ces termes capturent les sensibilités
+d'ordre deux de Black--Scholes : le \emph{vanna}
+($\partial^2 C/\partial S_0\partial\sigma$, via $S_0\sigma$), le \emph{charm}
+($\partial^2 C/\partial S_0 \partial T$) et le \emph{cross-gamma}
+($\partial^2 C/\partial S_0 \partial K$). Le modèle ajuste alors sa courbure
+selon l'état global du marché.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/jeremy_modeles.png}
+\caption{À gauche, les modèles multi-paramétriques ; à droite, les modèles
+entraînés sur $S_0$ seul. La courbe noire est la solution de l'EDP. On voit
+directement l'effet de l'absence de courbure : la droite coupe la solution en
+deux points, sous-estimant les extrêmes et surestimant la zone à la monnaie.}
+\end{figure}
+
+\section{Le test à la monnaie}
+
+Le test est mené sur $S_0 = K = 100$\eur, $T = 1$, $r = 5\,\%$,
+$\sigma = 20\,\%$. Ce choix n'est pas arbitraire : le gamma est maximal lorsque
+$d_1 \approx 0$,
+\begin{equation}
+\Gamma = \frac{1}{S_0\,\sigma\sqrt{2\pi T}}\, e^{-d_1^2/2},
+\end{equation}
+c'est-à-dire dans la zone de courbure maximale de la surface --- le cas le plus
+défavorable pour une approximation affine.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Référence Crank--Nicolson & $10{,}45$\eur \\
+\midrule
+Modèle 1 (linéaire, 5 paramètres) & $12{,}38$\eur \\
+Modèle 2 (quadratique sans interactions) & $12{,}56$\eur \\
+Modèle 3 (quadratique avec interactions) & $12{,}29$\eur \\
+Modèle 4 (linéaire, $S_0$ seul) & $16{,}88$\eur \\
+Modèle 5 (quadratique, $S_0$ seul) & $\mathbf{11{,}00}$\eur \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tous les modèles linéaires surestiment nettement le prix. C'est la conséquence
+mécanique d'un ajustement par moindres carrés sur une fonction strictement
+convexe.
+
+\section{Validation croisée et structure des données}
+
+Deux protocoles ont été comparés : la validation croisée standard ($K$-fold) et
+un découpage séquentiel (\texttt{TimeSeriesSplit}), où le modèle entraîné sur
+$\{1,\dots,t\}$ est évalué en $t+1$.
+
+\begin{avertissement}[À préciser en soutenance]
+L'échantillon est constitué de tirages indépendants et identiquement
+distribués : il ne porte \emph{aucune} structure temporelle, l'ordre des lignes
+étant celui du générateur pseudo-aléatoire. Le découpage séquentiel ne peut donc
+pas prévenir une fuite temporelle, puisqu'il n'y en a pas à prévenir. Il doit
+être présenté pour ce qu'il est --- une vérification que les conclusions ne
+dépendent pas du découpage retenu --- et non comme une garantie contre un biais
+d'anticipation.
+\end{avertissement}
+
+\section{Limites}
+
+L'approximation polynomiale de degré 2 est efficace localement, mais elle viole
+le comportement asymptotique du call. La théorie impose
+\begin{equation}
+\lim_{S_0 \to \infty} \frac{\partial C}{\partial S_0} = 1,
+\qquad
+\lim_{S_0 \to \infty} \frac{\partial^2 C}{\partial S_0^2} = 0,
+\end{equation}
+alors que la parabole a une dérivée non bornée. Le modèle 5 prédit
+$\hat y(300) \approx 528{,}50$\eur\ là où le prix réel vaut $204{,}88$\eur, ce
+qui viole la borne d'arbitrage $C(S_0) \le S_0$. La convexité locale est
+capturée, le comportement à l'infini ne l'est pas.
+
+% =====================================================================
+\chapter{Réseaux informés par la physique}
+\label{ch:p2}
+
+\begin{flushright}\itshape Partie 2 --- Yannis Kouyaté\end{flushright}
+
+\begin{retenir}[La thèse de cette partie]
+Un PINN n'est pas une boîte noire à qui l'on donne une EDP. Sa précision est
+gouvernée par le \textbf{système de coordonnées} dans lequel cette EDP est
+écrite. À réseau, graine et budget rigoureusement identiques, la même équation
+écrite de trois façons donne $1{,}0725$\eur, $0{,}0205$\eur\ et
+$0{,}0146$\eur\ de RMSE --- un facteur 73, sans qu'une ligne de code
+d'optimisation ne change.
+\end{retenir}
+
+\section{Le principe, et ce qu'il évite}
+
+Les parties 1 et 3 ont besoin qu'on leur fabrique des étiquettes. Un
+\emph{physics-informed neural network} n'en a besoin d'aucune : il apprend le
+prix en minimisant le résidu de~\eqref{eq:edp} sur des points tirés au hasard
+dans le domaine. La perte s'écrit
+\begin{equation}
+\mathcal{L} = \mathcal{L}_{\text{EDP}}
++ \lambda_{\text{CI}}\mathcal{L}_{\text{CI}}
++ \lambda_{\text{CL}}\mathcal{L}_{\text{CL}} ,
+\end{equation}
+toutes les dérivées provenant de la différentiation automatique. Aucun prix
+n'entre dans l'entraînement.
+
+C'est un avantage de nature, pas de degré : le PINN ne peut pas hériter en
+silence des défauts d'une chaîne d'étiquetage, puisqu'il n'en utilise aucune.
+
+\section{Trois écritures du même problème}
+
+\paragraph{F0 --- brute.} Cinq entrées $(S,K,\tau,r,\sigma)$, sortie en euros,
+domaine tronqué à $S_{\max} = 4K$. C'est le PINN qu'on écrit avant de
+réfléchir.
+
+\paragraph{F1 --- homogénéité de degré 1.} Le payoff est homogène en $(S,K)$ et
+$S_T$ est linéaire en $S$, donc $V(\lambda S, \lambda K) = \lambda V(S,K)$. En
+prenant $\lambda = 1/K$ et $y = \ln(S/K)$, on écrit $V = K\,u(y,\tau,r,\sigma)$
+et l'équation devient
+\begin{equation}
+u_\tau = \tfrac12 \sigma^2 (u_{yy} - u_y) + r u_y - r u .
+\tag{F1}
+\end{equation}
+Une variable de moins, et surtout : $u$ varie de $6\cdot10^{-7}$ à $0{,}76$
+quand $V$ varie de $7{,}5\cdot10^{-5}$ à $74{,}06$\eur. Une option chère ne pèse
+plus davantage dans la perte.
+
+\paragraph{F2 --- réduction à l'équation de la chaleur.} En posant
+$k = y + r\tau$ (log-moneyness forward), $v = \sigma^2\tau$ (variance totale) et
+$u = e^{-r\tau} w(k,v)$, l'équation se réduit à
+\begin{equation}
+w_v = \tfrac12 (w_{kk} - w_k), \qquad w(k,0) = (e^k - 1)^+ .
+\tag{F2}
+\end{equation}
+\textbf{$r$ et $\sigma$ ont disparu de l'équation} : ils n'entrent plus que par
+le changement de variables. Deux entrées, et une seule EDP au lieu d'une famille
+à quatre paramètres.
+
+Aucune des trois écritures n'utilise $N(d_1)$. Les deux réductions sont des
+changements de variables, revérifiés par des tests automatiques contre la
+solution exacte, à $10^{-8}$ et $10^{-9}$ près.
+
+\section{Trois corrections, et une qui n'en était pas}
+
+\paragraph{Le temps.} Près de l'échéance, $w_{kk}$ tend vers une masse de Dirac,
+donc $w_v$ n'est pas borné et le résidu écrit en $v$ diverge comme $1/\sqrt{v}$ :
+la perte est dominée par une couche d'épaisseur nulle. On prend pour variable de
+temps l'écart-type de diffusion $s = \sigma\sqrt{\tau}$, et l'équation devient
+$w_s = s(w_{kk} - w_k)$, bornée et proprement dégénérée en $s = 0$.
+
+\paragraph{L'espace.} Les points de collocation sont tirés dans
+$|y| \le 0{,}7 + 6\sigma\sqrt{\tau}$, c'est-à-dire dans un cône de diffusion et
+non dans une boîte fixe. C'est exactement la correction apportée à la grille de
+Crank--Nicolson au chapitre~\ref{ch:p1} : même opérateur, même piège.
+
+\paragraph{L'échelle.} L'EDP étant linéaire, multiplier son résidu par une
+fonction positive ne change pas ses solutions, seulement la métrique : on divise
+par $1 + e^y$. Et le réseau ne sort pas le prix mais deux nombres
+$p_1, p_2 \in (0,1)$, avec $w = e^k p_1 - p_2$. C'est l'identité de payoff
+\begin{equation}
+(S-K)^+ = S\,\mathbf{1}_{\{S>K\}} - K\,\mathbf{1}_{\{S>K\}},
+\end{equation}
+vraie sous n'importe quel modèle sans arbitrage ; elle borne la sortie et rend
+les deux asymptotes exactes par construction.
+
+\paragraph{La pondération des termes --- la correction qui n'en était pas.}
+Le déséquilibre entre les termes de la perte est réel. Mais les deux
+pondérations adaptatives de la littérature n'y changent rien : la pondération
+par normes de gradient donne $0{,}0223$\eur\ contre $0{,}0205$\eur\ et
+\emph{diverge} sans garde-fou ; la pondération causale donne $0{,}0273$\eur.
+Les deux écarts sont plus petits que le bruit d'initialisation.
+
+\begin{retenir}[La leçon]
+La bonne pondération n'est pas un réglage, c'est un changement de variables.
+Dans (F1) le terme dominant ne porte plus de $\sigma^2$ ; dans (F2), $\sigma^2$
+n'est plus dans l'équation du tout. Avant de pondérer une perte, il faut
+vérifier qu'on ne compense pas à la main un mauvais choix de variables.
+\end{retenir}
+
+\section{Résultats}
+
+Réseau \texttt{tanh} $4\times64$, graine 42, 12\,000 itérations Adam en
+\texttt{float32} puis 1\,000 L-BFGS en \texttt{float64}, 4\,096 points de
+collocation par pas. Mesure sur les 2\,000 lignes de test du fichier commun.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcrlrr@{}}
+\toprule
+\textbf{Formulation} & \textbf{Entrées} & \textbf{RMSE prix} & \textbf{IC 95\,\%} & \textbf{RMSE $\Delta$} & \textbf{Porte} \\
+\midrule
+F0 --- brute, tronquée & 5 & $1{,}0725$\eur & $[1{,}0283\,;1{,}1173]$ & $0{,}0706$ & $12{,}5502$ \\
+F1 --- homogène, cône & 4 & $0{,}0205$\eur & $[0{,}0191\,;0{,}0222]$ & $0{,}0008$ & $10{,}4530$ \\
+F2 --- réduite, chaleur & 2 & $\mathbf{0{,}0146}$\eur & $[0{,}0140\,;0{,}0151]$ & $0{,}0006$ & $10{,}4638$ \\
+\midrule
+\itshape repère --- degré 2 & \itshape 5 & \itshape $1{,}1338$\eur & \itshape $[1{,}0691\,;1{,}2032]$ & --- & --- \\
+\bottomrule
+\end{tabular}
+\caption{Les trois écritures du même problème, à budget rigoureusement
+identique. Dernière colonne : le cas de référence du groupe, qui doit valoir
+$10{,}4506$\eur.}
+\end{table}
+
+Quatre lectures. \emph{(i)} Le PINN bat le repère du groupe d'un facteur 78,
+sans avoir vu un seul prix. \emph{(ii)} Le pas décisif est F0$\to$F1 (facteur
+52) et non F1$\to$F2 : F1 ne suppose que l'invariance d'échelle de la
+dynamique --- que le modèle de Heston vérifie aussi --- et fait déjà 55 fois
+mieux que le repère. \emph{(iii)} F0 ne passe pas la porte du groupe.
+\emph{(iv)} L'erreur maximale de F2 est de $0{,}0551$\eur\ sur 2\,000 options,
+contre $10{,}01$\eur\ pour le repère.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/yannis_formulations.png}
+\caption{À gauche la RMSE de test, à droite le résidu d'EDP. Les deux panneaux
+ne racontent pas la même histoire : sur la fin de l'entraînement, les trois
+pertes descendent ou stagnent pendant que les trois RMSE remontent. Une perte
+faible ne prouve pas une solution juste, et une perte plus faible ne désigne pas
+un meilleur modèle.}
+\end{figure}
+
+\section{Ablations, et ce qui survit au bruit}
+
+Un ingrédient retiré à la fois, tout le reste figé. Comme un PINN part d'une
+initialisation aléatoire, le bruit de cette initialisation a d'abord été
+mesuré : en réentraînant avec les graines 43 et 44, la RMSE varie de
+$0{,}0205 / 0{,}0305 / 0{,}0346$ pour F1 et $0{,}0146 / 0{,}0076 / 0{,}0121$
+pour F2. \textbf{Le bruit d'initialisation vaut un facteur $\sim 2$}, bien plus
+que les $\pm 6\,\%$ du bootstrap, qui ne mesure que le tirage du jeu de test.
+D'où la colonne \og verdict\fg{}.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Variante} & \textbf{RMSE prix} & \textbf{Verdict} \\
+\midrule
+\textbf{F1} (référence) & $0{,}0205$\eur & --- \\
+EDP écrite en $\tau$ au lieu de $\sigma\sqrt{\tau}$ & $43{,}5739$\eur\ ($\times 2121$) & établi \\
+sortie libre au lieu de l'ansatz & $1{,}6439$\eur\ ($\times 80$) & établi \\
+boîte fixe au lieu du cône & $0{,}1096$\eur\ ($\times 5{,}3$) & établi \\
+sans coordonnée auto-similaire & $0{,}0395$\eur\ ($\times 1{,}9$) & \itshape non établi \\
+avec pondération causale & $0{,}0273$\eur & \itshape aucun effet \\
+avec pondération adaptative & $0{,}0223$\eur & \itshape aucun effet \\
+\midrule
+\textbf{F2} (référence) & $0{,}0146$\eur & --- \\
+EDP écrite en $v$ au lieu de $\sqrt{v}$ & $55{,}0213$\eur\ ($\times 3781$) & établi \\
+sortie libre au lieu de l'ansatz & $2{,}0195$\eur\ ($\times 139$) & établi \\
+sans coordonnée auto-similaire & $0{,}0100$\eur & \itshape aucun effet \\
+avec pondération causale & $0{,}0143$\eur & \itshape aucun effet \\
+\bottomrule
+\end{tabular}
+\caption{Ablations, lues à l'aune du bruit d'initialisation.}
+\end{table}
+
+Les trois effets établis sont des \textbf{choix d'écriture du problème}. Les
+deux seuls réglages d'optimisation de la liste sont aussi les deux seuls qui
+n'apportent rien.
+
+\section{Les Grecques, et la couverture}
+
+Les six sensibilités s'obtiennent en rejouant le graphe de calcul du même
+réseau, sans différence finie ni réentraînement. Mesurées contre les valeurs
+exactes du fichier commun, toutes sont sous le pour-cent d'erreur relative :
+$0{,}09\,\%$ sur le delta, $1{,}00\,\%$ sur le gamma --- le plus mauvais des
+six, car c'est une dérivée seconde.
+
+On vend ensuite le call de référence au prix exact --- tout le monde part du
+même encaissement, l'écart ne vient que du delta --- on simule 20\,000
+trajectoires et on réajuste 52 fois.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Stratégie} & \textbf{P\&L moyen} & \textbf{Écart-type} & \textbf{Pire cas} \\
+\midrule
+delta exact --- plancher de discrétisation & $-0{,}002$\eur & $0{,}952$\eur & $-6{,}59$\eur \\
+delta PINN, par différentiation automatique & $-0{,}002$\eur & $0{,}952$\eur & $-6{,}47$\eur \\
+delta de la régression degré 2 & $+0{,}023$\eur & $3{,}833$\eur & $-12{,}90$\eur \\
+aucune couverture & $+0{,}045$\eur & $15{,}389$\eur & $-102{,}35$\eur \\
+\bottomrule
+\end{tabular}
+\caption{Écart-type du P\&L de couverture.}
+\end{table}
+
+Le delta du PINN est \textbf{indiscernable} du delta exact. Celui de la
+régression de degré 2 dissipe quatre fois plus, et ce n'est pas un défaut de
+précision mais une impossibilité structurelle : au degré 2 le prix est
+quadratique en $S$, donc le delta est affine et le gamma constant.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/yannis_pnl.png}
+\caption{La courbe du PINN est exactement superposée à celle du delta exact.
+La régression de degré 2 est quatre fois plus large et bimodale : un delta
+affine ne sait pas distinguer les trajectoires qui finissent dans la monnaie des
+autres. \textbf{Une RMSE de prix ne dit pas si un modèle est utilisable.}}
+\end{figure}
+
+\section{Limites}
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Les deux réductions ont un domaine de validité.} F2 exige des
+coefficients constants en log : elle tombe pour Heston comme pour la volatilité
+locale. F1 n'exige que l'invariance d'échelle : elle tient pour Heston, elle
+tombe pour une volatilité locale $\sigma(S,t)$, qui fixe une échelle absolue de
+prix. Ce qui reste vrai partout, ce sont les trois corrections --- variable de
+temps, cône de diffusion, normalisation du résidu --- qui ne dépendent d'aucune
+hypothèse de modèle.
+\item \textbf{Une perte faible ne borne pas l'erreur.} Aucune estimation
+\emph{a posteriori} ici ; toutes les conclusions reposent sur une solution
+exacte que, dans un vrai problème, on n'aurait pas.
+\item \textbf{Un PINN n'est pas reproductible au chiffre près} (facteur $\sim 2$
+d'une graine à l'autre). La valeur déclarée est la \emph{moins bonne} des trois
+graines. Trois graines ne constituent pas une étude de variance ; il en faudrait
+dix.
+\item \textbf{Le call européen est le cas facile} : ni frontière libre, ni
+grande dimension. Le PINN est intéressant précisément là où la partie 1 échoue.
+\item \textbf{C'est la méthode la plus chère à l'entraînement} : 5,7 minutes,
+contre 1,2 minute pour générer les 10\,000 étiquettes Crank--Nicolson et 2\,ms
+pour ajuster la régression. Ce qu'il achète n'est pas de la vitesse, c'est de
+ne dépendre d'aucune chaîne d'étiquetage.
+\end{itemize}
+
+% =====================================================================
+\chapter{Apprentissage différentiel}
+\label{ch:p3}
+
+\begin{flushright}\itshape Partie 3 --- Franck Danielou\end{flushright}
+
+\begin{retenir}[La question de cette partie]
+Que rapporte le fait de fournir au réseau, en plus du prix, ses dérivées comme
+cibles d'apprentissage --- à architecture, données et budget rigoureusement
+identiques ? Contrairement aux deux précédentes, cette partie ne compare pas une
+méthode à une autre méthode : elle compare \textbf{un réseau à lui-même}.
+\end{retenir}
+
+\section{Le gradient est gratuit, et c'est tout l'argument}
+
+Huge et Savine \cite{huge2020} partent d'une observation simple. Le prix est
+estimé par simulation Monte Carlo : on tire des trajectoires du sous-jacent, on
+évalue le payoff, on moyenne. Or ce simulateur est \emph{du code
+différentiable} : la différentiation automatique en produit la dérivée sans
+qu'aucune formule ne soit écrite à la main.
+
+Pour un call sous Black--Scholes, la dérivée pathwise d'une trajectoire vaut
+\begin{equation}
+\frac{\partial Y}{\partial S_0}
+= e^{-rT}\,\mathbf{1}_{\{S_T > K\}}\,\frac{S_T}{S_0} ,
+\end{equation}
+mais cette expression n'est jamais codée : elle est le résultat de la
+rétropropagation à travers le simulateur. Chaque trajectoire livre donc
+\textbf{deux informations pour le prix d'une} : un payoff et son gradient.
+
+\subsection*{L'argument de comptage, énoncé pour pouvoir être testé}
+
+En dimension $d$, chaque échantillon différentiel porte $1 + d$ nombres au lieu
+d'un seul. L'argument prédit donc que l'avantage de la méthode \textbf{croît
+avec la dimension}. Cette prédiction est explicitement testée en
+section~\ref{sec:dim}, et le résultat n'est pas celui attendu.
+
+\section{Le \emph{twin network} n'est pas deux réseaux}
+
+Le nom induit en erreur. Il n'y a \textbf{qu'un seul réseau} et un seul jeu de
+poids. Le \og jumeau\fg{} est le graphe de rétropropagation de ce réseau, parcouru
+lors de la passe avant pour produire le gradient prédit. La perte additionne
+les deux erreurs :
+\begin{equation}
+\mathcal{L}(\theta)
+= \underbrace{\frac{1}{n}\sum_i \bigl(\hat V_\theta(x_i) - y_i\bigr)^2}_{\text{prix}}
+\;+\; \lambda\,
+\underbrace{\frac{1}{n}\sum_i \bigl\| \nabla_x \hat V_\theta(x_i) - \nabla y_i \bigr\|^2}_{\text{gradient}} .
+\label{eq:perte}
+\end{equation}
+
+Trois contraintes d'implémentation en découlent, et chacune casse la méthode en
+silence si on l'ignore :
+
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{L'activation doit être lisse.} Avec une activation
+\texttt{ReLU}, la dérivée seconde est nulle presque partout : il n'y aurait
+rien à régulariser à l'ordre deux.
+\item \textbf{Le graphe du gradient doit être conservé} (\texttt{create\_graph}).
+Sans cela, le gradient prédit est détaché du graphe, le second terme
+de~\eqref{eq:perte} ne produit aucun gradient sur $\theta$, et
+\textbf{on entraîne silencieusement la baseline en croyant entraîner le twin}.
+Le test par différences finies, qui semble le contrôle naturel, ne détecte pas
+cette erreur.
+\item \textbf{La normalisation doit précéder la perte}, faute de quoi les deux
+termes sont comparés dans des unités différentes.
+\end{enumerate}
+
+\section{Un seul tirage Monte Carlo par point}
+
+Chaque point d'entraînement est obtenu avec \textbf{une seule trajectoire}. Le
+label est donc un estimateur très bruité du vrai prix : le nuage de points ne
+ressemble pas à la courbe cherchée.
+
+C'est volontaire, et c'est le c\oe ur du sujet. Le label est \emph{non biaisé} :
+son espérance est la bonne valeur. Le réseau, en ajustant un grand nombre de
+points bruités, retrouve la courbe. Moyenner plusieurs trajectoires par point
+coûterait autant de calcul pour moins de points --- exactement l'inverse du but,
+qui est de mesurer l'efficacité \emph{en données}.
+
+\section{Le protocole : ce qui rend la mesure opposable}
+
+\begin{retenir}[La baseline est le même code avec $\lambda = 0$]
+Ce n'est pas \og un réseau classique\fg{} reconstruit à côté. C'est le même fichier,
+les mêmes poids initiaux, le même ordre de lots, le même critère d'arrêt --- et
+$\lambda = 0$ dans~\eqref{eq:perte}. Un contrôle bloquant vérifie l'identité des
+deux trajectoires d'entraînement à $10^{-12}$ près.
+\end{retenir}
+
+Trois autres décisions complètent le protocole. Le budget se compte en
+\textbf{pas de gradient}, non en époques, sans quoi un jeu deux fois plus grand
+recevrait deux fois plus de calcul. Le critère de sélection du modèle est
+choisi de façon à \textbf{favoriser la baseline}, pour que le gain mesuré soit
+une borne basse. Enfin, \textbf{aucun écart n'est rapporté sans intervalle de
+confiance}, obtenu par bootstrap sur graines appariées ; tout résultat dont
+l'intervalle contient la valeur neutre est déclaré \emph{non concluant} et non
+\og vérifié\fg{}. Seize portes de validation automatiques verrouillent l'ensemble.
+
+\section{Résultats}
+
+\subsection{Le gain existe, il vaut cinq, pas mille}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Grandeur mesurée} & \textbf{Rapport} & \textbf{IC 95\,\%} \\
+\midrule
+Précision sur le delta & $\times 2{,}16$ & $[1{,}93\,;\,2{,}42]$ \\
+Trajectoires nécessaires à qualité égale & $\times 5{,}4$ & $[4{,}0\,;\,7{,}8]$ \\
+Précision sur le gamma \emph{(non supervisé)} & $\times 2{,}43$ & $[2{,}09\,;\,2{,}82]$ \\
+\bottomrule
+\end{tabular}
+\caption{Gains mesurés, twin network contre baseline identique.}
+\end{table}
+
+L'article annonce un facteur 100 à 1000 en nombre de trajectoires. Nous
+mesurons $\times 5{,}4$. L'écart est réel et n'est pas dissimulé ; la
+section~\ref{sec:dim} en cherche la cause.
+
+Le gain est par ailleurs \textbf{constant, non croissant} : les pentes des deux
+courbes d'erreur sont indistinguables (différence $-0{,}058$, IC
+$[-0{,}166\,;+0{,}043]$). Le twin ne converge pas plus vite, il est décalé.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/exp1_trois_panneaux.png}
+\caption{Efficacité en données. Les deux courbes sont parallèles : le gain est
+un décalage constant, pas une accélération de convergence.}
+\end{figure}
+
+\subsection{Le résultat principal : une dérivée non supervisée s'améliore}
+
+C'est le point que nous jugeons le plus important, et il demande d'être précis
+sur ce qui est supervisé.
+
+Les labels différentiels sont des dérivées \textbf{premières} : le vecteur
+pathwise $\partial Y/\partial S_0$, rien d'autre. Le gamma du réseau est une
+dérivée \textbf{seconde du réseau lui-même}, obtenue par double différentiation
+automatique au moment de l'évaluation. \textbf{Il n'entre dans aucune fonction
+de coût, à aucun moment, pour aucun des deux modèles.}
+
+Et pourtant sa précision s'améliore d'un facteur $\times 2{,}43$
+$[2{,}09\,;\,2{,}82]$, intervalle qui exclut largement la valeur neutre.
+
+\begin{retenir}[Ce que cela signifie]
+Contraindre l'ordre 1 régularise la fonction entière, y compris à des ordres
+jamais supervisés. Le terme différentiel ne corrige pas une sortie : il
+\textbf{restreint la classe de fonctions apprises}. C'est ce qui distingue la
+méthode d'un apprentissage multi-tâches ordinaire, où chaque tête n'améliore que
+sa propre cible.
+\end{retenir}
+
+\paragraph{Une tentation refusée.} Le rapport du gamma ($\times 2{,}43$) dépasse
+celui du delta ($\times 2{,}16$) ; il serait séduisant d'écrire que la méthode
+aide \emph{davantage} la dérivée non supervisée. Les deux grandeurs venant des
+mêmes entraînements, on peut les comparer en apparié : l'écart vaut $+0{,}272$
+$[-0{,}113\,;+0{,}631]$. L'intervalle contient zéro : \textbf{les deux rapports
+ne sont pas distinguables}, et c'est ce qu'il faut écrire.
+
+\paragraph{Le critère d'utilisabilité.} Un gamma négatif sur un call est une
+impossibilité financière : le prix est convexe. Au plus gros budget, le twin
+affiche \textbf{0\,\%} de gamma négatif (intervalle interquartile $[0\,;0]$)
+contre \textbf{3,3\,\%} pour la baseline, dont le quartile supérieur monte à
+12,3\,\%.
+
+\emph{Réserve à énoncer soi-même} : aucune des deux courbes n'est monotone, et
+le twin est \emph{pire} que la baseline aux plus petits budgets ($22{,}8\,\%$ et
+$19{,}3\,\%$ contre $11{,}3\,\%$ et $10{,}8\,\%$ à $n = 128$ et $256$). À ces
+tailles, la baseline est si sous-ajustée qu'elle est quasi affine : son gamma est
+proche de zéro \emph{par défaut d'apprentissage}, non par correction. La
+métrique n'est interprétable qu'en régime convergé.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/exp1_gamma_negatif.png}
+\caption{Fraction de la grille d'évaluation où le gamma prédit est négatif.}
+\end{figure}
+
+\subsection{En couverture : le seul test qu'un desk reconnaîtrait}
+
+Couverture en delta d'un call vendu, 10\,000 trajectoires, 252 rebalancements.
+La perte extrême à 99\,\% :
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Stratégie} & \textbf{VaR 99\,\%} \\
+\midrule
+delta analytique (le mieux possible) & $1{,}12$\eur \\
+\textbf{twin network} & $\mathbf{1{,}37}$\eur \\
+réseau classique & $2{,}42$\eur \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le twin est proche de l'optimum ; la baseline double la perte extrême.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/exp3_pnl_couverture.png}
+\caption{Distribution du P\&L de couverture.}
+\end{figure}
+
+\subsection{$\lambda$ n'est pas un hyperparamètre à régler}
+
+Un balayage sur trois ordres de grandeur montre qu'au-delà de
+$\lambda \approx 0{,}5$, plus rien ne bouge. Ce qui compte est de \emph{mettre}
+un terme différentiel, pas de le doser.
+
+\section{Pourquoi le facteur annoncé n'apparaît-il pas ?}
+\label{sec:dim}
+
+L'explication naturelle est que le problème est trop simple : en une dimension,
+un réseau ordinaire interpole déjà bien. L'argument de comptage prédit alors que
+le gain doit croître avec la dimension. Nous l'avons testé dans deux régimes de
+\textbf{même dimension 5} :
+
+\begin{itemize}[leftmargin=1.4em]
+\item cinq paramètres $(S,K,T,r,\sigma)$, dont les cinq sensibilités sont
+\textbf{indépendantes} ;
+\item un panier de cinq sous-jacents corrélés, dont les cinq composantes du
+gradient pathwise sont \textbf{quasi colinéaires}. Il n'existe pas de formule
+fermée : la vérité terrain est un Monte Carlo de référence à 400\,000
+trajectoires par point.
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Régime} & \textbf{Gain à budget convergé} & \textbf{Écart au 1D} \\
+\midrule
+1 dimension & $\times 2{,}16$ & --- \\
+cinq paramètres indépendants & $\times 1{,}95$ & $+0{,}32$ $[-0{,}27\,;+1{,}09]$ \\
+panier de cinq actifs corrélés & $\times 1{,}44$ & $+0{,}82$ $[+0{,}33\,;+1{,}58]$ \\
+\bottomrule
+\end{tabular}
+\caption{Deux régimes de même dimension, deux résultats opposés.}
+\end{table}
+
+Sur les cinq paramètres, l'écart au cas unidimensionnel \textbf{contient zéro} et
+le gain \textbf{croît avec le budget} ($+0{,}53$ $[+0{,}26\,;+0{,}91]$) : ce qui
+ressemblait à un effet de dimension y était un effet pré-asymptotique. Sur le
+panier, l'écart exclut zéro à tous les budgets.
+
+\begin{retenir}[La conclusion, et elle n'était pas attendue]
+Ce n'est pas la dimension qui gouverne le gain, c'est la \textbf{redondance des
+dérivées}. L'argument de comptage $1+d$ n'est pas faux ; il suppose que les $d$
+dérivées sont \emph{indépendantes}, et c'est cette hypothèse qui casse sur un
+panier corrélé. Cinq dérivées quasi colinéaires ne valent pas cinq informations.
+\end{retenir}
+
+Un balayage en corrélation le confirme : décorréler les actifs fait remonter le
+gain ($+0{,}164$ $[+0{,}053\,;+0{,}275]$). Ce n'est pas un défaut d'architecture
+--- un réseau quatre fois plus large donne les mêmes conclusions.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/exp4_dimension.png}
+\caption{Les deux régimes de dimension 5, budget par budget.}
+\end{figure}
+
+\section{Limites}
+
+\begin{itemize}[leftmargin=1.4em]
+\item La dimension ne monte qu'à \textbf{5}. Les chiffres de l'article portent
+sur des produits bien plus gros ; rien ici ne dit ce qui se passe à $d = 20$.
+\item \textbf{La lecture par la redondance n'est pas démontrée.} Trois mesures
+concordent avec elle ; aucune ne mesure directement le rang effectif du
+gradient. C'est la première chose à faire pour qui reprend ce travail.
+\item En dessous de \textbf{256 trajectoires}, les deux modèles échouent et le
+twin n'a aucun avantage démontrable --- il est même parfois pire.
+\item \textbf{Près de l'échéance}, le modèle décroche : le delta y tend vers une
+marche d'escalier qu'un réseau lisse ne peut pas reproduire.
+\item Le twin \textbf{ne rend pas la couverture parfaite}, il en réduit la
+dégradation.
+\end{itemize}
+
+% =====================================================================
+\chapter{Synthèse comparative et conclusion}
+\label{ch:p4}
+
+\section{Le tableau commun}
+
+Deux des trois parties produisent un prix et se comparent directement sur les
+2\,000 lignes de test, contre la solution exacte.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrlrr@{}}
+\toprule
+\textbf{Méthode} & \textbf{RMSE prix} & \textbf{IC 95\,\%} & \textbf{RMSE $\Delta$} & \textbf{Erreur max} \\
+\midrule
+\itshape repère --- régression degré 2 & \itshape $1{,}1338$\eur & \itshape $[1{,}0691\,;1{,}2032]$ & \itshape --- & \itshape $10{,}01$\eur \\
+Crank--Nicolson + régression (Andry) & $1{,}1479$\eur$^{\dagger}$ & --- & --- & --- \\
+PINN, formulation F2 (Kouyaté) & $\mathbf{0{,}0146}$\eur & $[0{,}0140\,;0{,}0151]$ & $0{,}0006$ & $0{,}0551$\eur \\
+\bottomrule
+\end{tabular}
+\caption{Le tableau commun. $\dagger$ : mesure obtenue par validation croisée
+$K$-fold sur l'ensemble du jeu, et non sur les 2\,000 lignes de test ; voir la
+remarque ci-dessous.}
+\end{table}
+
+\begin{avertissement}[Deux réserves à lever avant remise]
+\textbf{(i) Comparabilité de la ligne 2.} Le $1{,}1479$\eur\ provient d'un
+protocole différent des deux autres lignes. En reproduisant les deux protocoles
+sur le \emph{même} modèle (degré 2 complet, 21 termes), on obtient
+$1{,}1338$\eur\ sur la découpe commune et $1{,}1442$\eur\ en $K$-fold : l'écart
+est dans la mesure, non dans le modèle. Une relance sur les lignes de test
+lèverait la réserve.
+
+\textbf{(ii) Résolution de grille.} Le solveur de la partie 1 est réglé à
+$N = 400$ pas d'espace, ce qui \emph{échoue} la porte de validation du groupe
+($10{,}4483$\eur\ contre $10{,}4506$ attendus). Sur 300 options du domaine,
+l'erreur vaut $0{,}0031$\eur\ en moyenne et $0{,}0213$\eur\ au maximum : cela ne
+change \textbf{aucune} conclusion de la partie 1, dont les modèles ont une erreur
+cinquante fois plus grande. Mais $N = 1000$ suffirait à passer la porte, et le
+document serait cohérent.
+\end{avertissement}
+
+\section{Pourquoi la partie 3 ne figure pas dans ce tableau}
+
+Les trois parties ne répondent pas à la même question, et le tableau ne doit pas
+faire croire le contraire.
+
+Les parties 1 et 2 mesurent \emph{la distance entre une méthode et la solution
+exacte}. La partie 3 mesure \emph{ce que l'ajout des dérivées apporte, à réseau
+et budget rigoureusement identiques}. Son unité est un rapport, pas un euro.
+
+Lui attribuer une ligne serait trompeur pour une raison précise : ses réseaux
+sont entraînés sur des budgets délibérément minuscules --- c'est le sujet même,
+mesurer l'efficacité en données. Leur RMSE serait mauvaise face à un PINN
+entraîné jusqu'à convergence, et le tableau conclurait \og la troisième méthode est
+moins bonne\fg{} alors qu'il aurait comparé 32\,000 trajectoires à un entraînement
+complet. Ce serait une erreur de catégorie, pas une mesure.
+
+Les résultats de la partie 3 sont donc présentés pour ce qu'ils sont --- une
+étude d'ablation --- au chapitre~\ref{ch:p3}.
+
+\begin{avertissement}[Deux tests de couverture qui ne se comparent pas]
+Les chapitres~\ref{ch:p2} et~\ref{ch:p3} rapportent tous deux une expérience de
+couverture en delta. Elles \textbf{ne sont pas le même test} : 52 rebalancements
+et 20\,000 trajectoires d'un côté, 252 rebalancements et 10\,000 trajectoires de
+l'autre ; un écart-type de P\&L d'un côté, une VaR à 99\,\% de l'autre. Les
+chiffres $0{,}952$\eur\ et $1{,}37$\eur\ ne doivent pas être mis côte à côte.
+\end{avertissement}
+
+\section{Ce que les trois parties disent ensemble}
+
+\subsection*{1. Une erreur de prix ne dit pas si un modèle est utilisable}
+
+C'est le point sur lequel les trois parties convergent depuis trois angles
+différents.
+
+La partie 1 le montre par l'algèbre : au degré 2, le prix est quadratique en
+$S$, donc le delta est affine et le gamma constant. Aucune quantité de données
+ne corrigera cela.
+
+La partie 2 le montre par la couverture : la régression cote à $1{,}13$\eur\ près
+et dissipe quatre fois plus qu'un modèle 78 fois plus précis.
+
+La partie 3 le montre par construction : deux réseaux de précision comparable sur
+le prix diffèrent d'un facteur deux sur le delta, et l'un produit des gammas
+négatifs --- une impossibilité financière --- là où l'autre n'en produit aucun.
+
+\subsection*{2. Le choix des variables pèse plus lourd que le choix de
+l'optimiseur}
+
+La partie 2 l'établit de la façon la plus nette : la même équation écrite de
+trois façons donne un facteur 73, tandis que les deux pondérations adaptatives
+de la littérature ne produisent aucun effet détectable. Les trois effets établis
+par ablation sont tous des choix d'écriture du problème.
+
+La partie 1 rencontre le même phénomène sur son solveur : le passage en
+$x = \ln S$ transforme une équation à coefficients variant d'un facteur $n^2$ en
+une équation à coefficients constants, et rend abordable une grille qui ne
+l'était pas.
+
+Il s'agit du \emph{même} constat, formulé dans deux cadres différents.
+
+\subsection*{3. L'information utile n'est pas la quantité de données}
+
+Trois mesures concordantes.
+
+En partie 1, passer de 1\,000 à 8\,000 points d'entraînement fait gagner
+$0{,}006$\eur\ à la régression de degré 2 ; le même modèle ajusté sur les prix
+exacts avec toutes les données retombe exactement sur la même valeur. L'erreur
+est un biais de spécification, pas une variance d'estimation.
+
+En partie 2, le PINN n'utilise \emph{aucune} étiquette et bat le repère d'un
+facteur 78.
+
+En partie 3, la quantité d'information par échantillon compte davantage que le
+nombre d'échantillons --- et la mesure précise même que ce qui compte est le
+nombre d'informations \emph{distinctes} : cinq dérivées colinéaires ne valent
+pas cinq informations.
+
+\section{Ce que nous n'avons pas fait}
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Le cas facile.} Le call européen n'a ni frontière libre, ni grande
+dimension. C'est précisément le cas où les trois méthodes fonctionnent. Les
+départager vraiment demanderait une option américaine ou un panier en dimension
+10 --- là où la partie 1 devient inutilisable en $O(N^d)$.
+\item \textbf{L'incertitude d'initialisation n'est pas dans le tableau.} Le
+protocole ne mesure que le tirage du jeu de test ($\pm 6\,\%$) ; le tirage de
+l'initialisation vaut un facteur $\sim 2$ pour les réseaux. Trois graines ne
+constituent pas une étude de variance.
+\item \textbf{Le protocole a été figé trop tard.} Le cadrage prévoyait de le
+verrouiller avant tout code ; l'unification est intervenue après. Elle a coûté
+une reprise du générateur de la partie 1 et du domaine de la partie 3.
+\item \textbf{Une annonce de cadrage à corriger.} Le document initial annonçait
+pour l'apprentissage différentiel un \og coût en données très faible\fg{}. La mesure
+donne $\times 5$, non un ordre de grandeur.
+\end{itemize}
+
+\section{Conclusion}
+
+Trois méthodes, un même problème, une même vérité terrain.
+
+La \textbf{régression sur solveur} est la moins chère --- deux millisecondes
+d'ajustement --- et la plus limitée : sa borne n'est pas statistique mais
+algébrique, et aucun volume de données ne la déplacera. Elle a néanmoins produit
+la vérité terrain dont les deux autres parties se servent, et c'est la seule des
+trois dont la chaîne s'étend telle quelle aux produits sans formule fermée.
+
+Le \textbf{PINN} est la plus précise d'un facteur 78, et la seule à ne dépendre
+d'aucune chaîne d'étiquetage --- donc à ne pas pouvoir hériter en silence des
+défauts d'un générateur. Son enseignement n'est pas dans le chiffre mais dans sa
+cause : la précision est gouvernée par le système de coordonnées, pas par
+l'optimiseur. C'est aussi la plus chère à entraîner et la moins reproductible.
+
+L'\textbf{apprentissage différentiel} ne reproduit pas les ordres de grandeur
+annoncés par ses auteurs --- $\times 5$ mesuré contre $\times 100$ à $\times 1000$
+annoncés --- mais il établit un résultat que nous n'attendions pas : contraindre
+les dérivées premières améliore une dérivée seconde qui n'entre dans aucune
+fonction de coût. Le terme différentiel ne corrige pas une sortie, il restreint
+la classe de fonctions apprises. Et ce qui gouverne son gain n'est pas la
+dimension du problème mais la redondance de l'information portée par le gradient.
+
+\medskip
+
+S'il fallait ne retenir qu'une phrase de ce projet, ce serait celle-ci :
+\begin{center}
+\emph{une faible erreur de prix ne prouve pas qu'un modèle est utilisable, et\\
+ce qui améliore un modèle est plus souvent l'écriture du problème que le réglage
+de l'algorithme.}
+\end{center}
+
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{huge2020} B. Huge, A. Savine,
+\emph{Differential Machine Learning}, Danske Bank, 2020.
+\bibitem{raissi2019} M. Raissi, P. Perdikaris, G. E. Karniadakis,
+\emph{Physics-informed neural networks}, J.~Comput.~Phys.~\textbf{378} (2019).
+\bibitem{wang2021} S. Wang, Y. Teng, P. Perdikaris,
+\emph{Understanding and mitigating gradient pathologies in PINNs},
+SIAM J.~Sci.~Comput.~\textbf{43} (2021).
+\bibitem{wang2024} S. Wang, S. Sankaran, P. Perdikaris,
+\emph{Respecting causality for training physics-informed neural networks},
+CMAME \textbf{421} (2024).
+\bibitem{buehler2019} H. Buehler, L. Gonon, J. Teichmann, B. Wood,
+\emph{Deep Hedging}, Quant.~Finance \textbf{19} (2019).
+\bibitem{crank1947} J. Crank, P. Nicolson,
+\emph{A practical method for numerical evaluation of solutions of partial
+differential equations of the heat-conduction type},
+Proc.~Camb.~Phil.~Soc.~\textbf{43} (1947).
+\end{thebibliography}
+
+\end{document}
