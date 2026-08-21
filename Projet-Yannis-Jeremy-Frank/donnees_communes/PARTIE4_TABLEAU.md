@@ -29,6 +29,17 @@ python mesurer_resultat.py mes_predictions.csv --nom "Régression degré 2"
 Si vous ne savez pas à quoi doit ressembler le CSV :
 `python mesurer_resultat.py --exemple` en fabrique un.
 
+**Et si vous ne savez pas par où commencer**, partez de `exemple_soumission.py` :
+il lit les bonnes lignes, applique un modèle et écrit le CSV. Un seul bloc est à
+remplacer par votre modèle, il est signalé en majuscules dans le fichier.
+
+> **Ne modifiez ni les données, ni le domaine, ni la découpe.** Le jeu de test est
+> un objet fixe, identique pour tout le monde. Si l'un de nous change les bornes
+> de `k` ou de `sigma`, retire des lignes ou refait son propre tirage, sa colonne
+> ne mesure plus la même chose que les autres — et l'écart entre nos méthodes
+> devient indiscernable d'un écart entre nos jeux de données. C'est exactement ce
+> que le protocole commun sert à empêcher.
+
 **Le script refuse de mesurer** si vous avez prédit sur des lignes
 d'entraînement, s'il manque des lignes de test, s'il y a des doublons ou des
 `NaN`. Ce sont les quatre façons d'obtenir un chiffre d'apparence normale mais
