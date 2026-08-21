@@ -14,6 +14,7 @@
 \usepackage{graphicx}
 \usepackage{caption}
 \usepackage{array}
+\usepackage{multirow}
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage[most]{tcolorbox}
@@ -513,6 +514,30 @@ convexe.
 Deux protocoles ont été comparés : la validation croisée standard ($K$-fold) et
 un découpage séquentiel (\texttt{TimeSeriesSplit}), où le modèle entraîné sur
 $\{1,\dots,t\}$ est évalué en $t+1$.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}clrr@{}}
+\toprule
+\textbf{Modèle} & \textbf{Protocole} & \textbf{MAE} & \textbf{RMSE} \\
+\midrule
+\multirow{2}{*}{1} & $K$-fold & $2{,}8295$\eur & $3{,}7643$\eur \\
+ & séquentiel & $2{,}8313$\eur & $3{,}7801$\eur \\
+\midrule
+\multirow{2}{*}{3} & $K$-fold & $0{,}8116$\eur & $1{,}1479$\eur \\
+ & séquentiel & $0{,}8138$\eur & $1{,}1568$\eur \\
+\midrule
+\multirow{2}{*}{5} & $K$-fold & $0{,}6110$\eur & $0{,}7206$\eur \\
+ & séquentiel & $0{,}6084$\eur & $0{,}7183$\eur \\
+\bottomrule
+\end{tabular}
+\caption{Les deux protocoles de validation donnent les mêmes chiffres à moins
+d'un pour-cent près.}
+\end{table}
+
+Cette coïncidence est elle-même le résultat : elle confirme empiriquement que
+l'échantillon ne porte aucune structure séquentielle exploitable.
 
 \begin{avertissement}[À préciser en soutenance]
 L'échantillon est constitué de tirages indépendants et identiquement
@@ -1105,13 +1130,16 @@ $1{,}1338$\eur\ sur la découpe commune et $1{,}1442$\eur\ en $K$-fold : l'écar
 est dans la mesure, non dans le modèle. Une relance sur les lignes de test
 lèverait la réserve.
 
-\textbf{(ii) Résolution de grille.} Le solveur de la partie 1 est réglé à
-$N = 400$ pas d'espace, ce qui \emph{échoue} la porte de validation du groupe
-($10{,}4483$\eur\ contre $10{,}4506$ attendus). Sur 300 options du domaine,
-l'erreur vaut $0{,}0031$\eur\ en moyenne et $0{,}0213$\eur\ au maximum : cela ne
-change \textbf{aucune} conclusion de la partie 1, dont les modèles ont une erreur
-cinquante fois plus grande. Mais $N = 1000$ suffirait à passer la porte, et le
-document serait cohérent.
+\textbf{(ii) Résolution de grille --- à vérifier, non à corriger.} Le solveur
+de la partie 1 est réglé à $N = 400$ pas d'espace et rapporte $10{,}4505$\eur\ au
+cas de référence : il \textbf{passe} la porte du groupe. Le point à vérifier est
+ailleurs. Le cas de référence est à $\sigma = 20\,\%$ et $T = 1$, alors que le
+domaine commun monte à $\sigma = 80\,\%$ et $T = 2$ --- où l'écart-type du
+log-rendement passe de $0{,}20$ à $1{,}13$. Une grille suffisante à la monnaie et
+à faible volatilité peut être tronquée au coin le plus dur du domaine, et la
+porte ne le dirait pas. Il suffit de mesurer l'erreur du solveur contre la
+formule fermée sur quelques centaines d'options tirées du domaine complet, et non
+sur le seul cas de référence.
 \end{avertissement}
 
 \section{Pourquoi la partie 3 ne figure pas dans ce tableau}

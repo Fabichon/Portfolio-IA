@@ -135,7 +135,7 @@ L = MSE(V) + λ · MSE(∇V)
 |---|---|---|---|
 | Features polynomiales | élevé | mauvais | moyenne |
 | PINN | nul (zéro label) | bon | bonne |
-| Differential ML | très faible | bon | excellente |
+| Differential ML | modéré (×5 mesuré, pas un ordre de grandeur) | bon | excellente |
 
 **Trois sections :**
 1. Comparatif argumenté sur les trois axes ci-dessus
