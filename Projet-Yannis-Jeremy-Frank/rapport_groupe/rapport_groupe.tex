@@ -305,6 +305,11 @@ Ce n'est pas un résultat, c'est un \textbf{plancher gratuit} : vingt et un
 coefficients et deux millisecondes de calcul. Toute méthode qui ne fait pas
 mieux doit être expliquée plutôt que présentée.
 
+\emph{Le lecteur le découvrira au chapitre~\ref{ch:p4} et autant l'annoncer
+ici : ce repère se trouve être exactement le meilleur modèle de la partie 1.
+Nous l'avions construit comme une borne de commodité, sans nous apercevoir
+qu'une des trois parties allait y aboutir par sa propre voie.}
+
 \begin{avertissement}[Une limite du protocole, énoncée d'emblée]
 Le protocole commun mesure une seule source d'incertitude : le tirage du jeu de
 test, soit environ $\pm 6\,\%$ sur le RMSE. Il en manque une seconde, qui
@@ -429,20 +434,31 @@ mais bruitée, et le mini-batch, qui équilibre stabilité et parallélisation.
 \begin{table}[h]
 \centering
 \small
-\begin{tabular}{@{}clcr@{}}
+\begin{tabular}{@{}clcrl@{}}
 \toprule
-\textbf{Modèle} & \textbf{Forme} & \textbf{Données} & \textbf{RMSE} \\
+\textbf{Modèle} & \textbf{Forme} & \textbf{Données} & \textbf{RMSE} & \textbf{IC 95\,\%} \\
 \midrule
-1 & Linéaire multi-paramétrique & 5 paramètres & $3{,}7643$\eur \\
-2 & Quadratique sans interactions & 5 paramètres & $3{,}7616$\eur \\
-3 & Quadratique avec interactions & 5 paramètres & $\mathbf{1{,}1479}$\eur \\
-4 & Linéaire en $S_0$ & $S_0$ seul & $5{,}3090$\eur \\
-5 & Quadratique en $S_0$ & $S_0$ seul & $\mathbf{0{,}7206}$\eur \\
+1 & Linéaire multi-paramétrique & 5 paramètres & $3{,}6838$\eur & $[3{,}5379\,;3{,}8342]$ \\
+2 & Quadratique sans interactions & 5 paramètres & $3{,}6744$\eur & $[3{,}5294\,;3{,}8202]$ \\
+3 & Quadratique avec interactions & 5 paramètres & $\mathbf{1{,}1338}$\eur & $[1{,}0685\,;1{,}2034]$ \\
+\midrule
+4 & Linéaire en $S_0$ & $S_0$ seul & $5{,}3351$\eur & $[5{,}2213\,;5{,}4426]$ \\
+5 & Quadratique en $S_0$ & $S_0$ seul & $\mathbf{0{,}6972}$\eur & $[0{,}6787\,;0{,}7159]$ \\
 \bottomrule
 \end{tabular}
-\caption{Les cinq modèles de la partie~1. Les modèles 4 et 5, entraînés à
-paramètres figés, isolent l'effet de la convexité.}
+\caption{Les cinq modèles, mesurés sur les 2\,000 lignes \texttt{test} du
+protocole commun, contre le prix exact. Les modèles 1 à 3 vivent sur la table à
+cinq paramètres, les modèles 4 et 5 sur la table à paramètres figés --- ils ne
+se comparent donc pas entre les deux blocs.}
+\label{tab:cinq}
 \end{table}
+
+\begin{retenir}[Les modèles 1 et 2 ne sont pas départageables]
+$3{,}6838$ et $3{,}6744$\eur, avec des intervalles qui se recouvrent presque
+entièrement. On ne peut donc pas dire que l'ajout des carrés isolés améliore
+quoi que ce soit --- ce qui est précisément la démonstration du paragraphe
+suivant, et non un manque de précision de la mesure.
+\end{retenir}
 
 \paragraph{Modèle 1 --- l'absence de courbure.} En imposant une sensibilité
 constante $\partial \hat y/\partial S_0 = \theta_1 \approx 0{,}61$, le modèle
@@ -586,7 +602,11 @@ $\{1,\dots,t\}$ est évalué en $t+1$.
 \bottomrule
 \end{tabular}
 \caption{Les deux protocoles de validation donnent les mêmes chiffres à moins
-d'un pour-cent près.}
+d'un pour-cent près. Ces valeurs diffèrent légèrement de celles du
+tableau~\ref{tab:cinq} : elles sont mesurées en validation croisée sur
+l'ensemble du jeu, non sur les 2\,000 lignes \texttt{test} du protocole commun.
+Sur le modèle 3, l'écart entre les deux protocoles vaut $0{,}014$\eur\ ---
+0,3 fois la demi-largeur de l'intervalle de confiance.}
 \end{table}
 
 Cette coïncidence est elle-même le résultat : elle confirme empiriquement que
@@ -1174,23 +1194,36 @@ Deux des trois parties produisent un prix et se comparent directement sur les
 \toprule
 \textbf{Méthode} & \textbf{RMSE prix} & \textbf{IC 95\,\%} & \textbf{RMSE $\Delta$} & \textbf{Erreur max} \\
 \midrule
-\itshape repère --- régression degré 2 & \itshape $1{,}1338$\eur & \itshape $[1{,}0691\,;1{,}2032]$ & \itshape --- & \itshape $10{,}01$\eur \\
-Crank--Nicolson + régression (Andry) & $1{,}1479$\eur$^{\dagger}$ & --- & --- & --- \\
+Crank--Nicolson + régression (Andry) & $1{,}1338$\eur & $[1{,}0685\,;1{,}2034]$ & --- & $10{,}01$\eur \\
 PINN, formulation F2 (Kouyaté) & $\mathbf{0{,}0146}$\eur & $[0{,}0140\,;0{,}0151]$ & $0{,}0006$ & $0{,}0551$\eur \\
 \bottomrule
 \end{tabular}
-\caption{Le tableau commun. $\dagger$ : mesure obtenue par validation croisée
-$K$-fold sur l'ensemble du jeu, et non sur les 2\,000 lignes de test ; voir la
-remarque ci-dessous.}
+\caption{Le tableau commun. Les deux lignes sont mesurées sur les mêmes 2\,000
+lignes \texttt{test}, contre le prix exact, avec le même bootstrap.}
 \end{table}
 
-\begin{avertissement}[Deux réserves à lever avant remise]
-\textbf{(i) Comparabilité de la ligne 2.} Le $1{,}1479$\eur\ provient d'un
-protocole différent des deux autres lignes. En reproduisant les deux protocoles
-sur le \emph{même} modèle (degré 2 complet, 21 termes), on obtient
-$1{,}1338$\eur\ sur la découpe commune et $1{,}1442$\eur\ en $K$-fold : l'écart
-est dans la mesure, non dans le modèle. Une relance sur les lignes de test
-lèverait la réserve.
+\begin{retenir}[Le repère du groupe \emph{est} le modèle 3 de la partie 1]
+Le \og plancher gratuit\fg{} annoncé au chapitre~\ref{ch:socle} --- une
+régression polynomiale de degré 2 sur les cinq paramètres --- et le meilleur
+modèle de la partie 1 sont \textbf{le même modèle}. Les deux jeux de prédictions
+coïncident à $2{,}4\times10^{-11}$\eur\ près, ce qui n'est pas une coïncidence
+mais une identité : 21 termes, les mêmes.
+
+Il n'y a donc qu'une seule ligne, et il serait trompeur d'en afficher deux. Cela
+change aussi la lecture de la partie 1 : sa contribution n'est pas d'avoir battu
+un repère, c'est d'avoir \emph{caractérisé} ce repère --- d'avoir montré, par
+l'algèbre et par cinq modèles emboîtés, pourquoi un polynôme plafonne là et ce
+qu'il ne pourra jamais représenter.
+\end{retenir}
+
+\begin{avertissement}[Une réserve, et une remarque de méthode]
+\textbf{(i) Deux sources d'incertitude, une seule mesurée.} Les intervalles
+ci-dessus ne portent que le tirage du jeu de test. La ligne du PINN porte en
+outre une incertitude d'initialisation d'un facteur $\sim 2$
+(chapitre~\ref{ch:p2}), que le tableau ne montre pas ; la valeur déclarée y est
+la moins bonne de trois graines, ce qui est la convention prudente. La ligne de
+la partie 1 n'a pas cette incertitude : une régression par moindres carrés est
+déterministe.
 
 \textbf{(ii) Résolution de grille --- à vérifier, non à corriger.} Le solveur
 de la partie 1 est réglé à $N = 400$ pas d'espace et rapporte $10{,}4505$\eur\ au
