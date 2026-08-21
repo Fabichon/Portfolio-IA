@@ -479,6 +479,59 @@ directement l'effet de l'absence de courbure : la droite coupe la solution en
 deux points, sous-estimant les extrêmes et surestimant la zone à la monnaie.}
 \end{figure}
 
+\section{Les modèles unidimensionnels : isoler la convexité}
+
+Les modèles 4 et 5 sont entraînés à paramètres figés, où seul $S_0$ varie. Le
+but n'est pas la performance mais l'isolement d'un effet : tout ce qui distingue
+les deux courbes est la présence ou l'absence de courbure.
+
+\paragraph{Modèle 4 --- le biais est une conséquence du théorème de Taylor.}
+L'ajustement affine $\hat y_4(S_0) = \alpha S_0 + \beta$ affiche la pire erreur
+de toute l'étude ($5{,}3090$\eur). Ce n'est pas un défaut d'ajustement : la
+convexité stricte du prix, $\Gamma(S_0) > 0$, impose un biais systématique que
+le reste intégral de Taylor rend explicite,
+\begin{equation}
+C(S_0) = C(S^\star) + \Delta^\star (S_0 - S^\star)
++ \int_{S^\star}^{S_0} (S_0 - u)\,\Gamma(u)\,\mathrm{d}u ,
+\label{eq:taylorint}
+\end{equation}
+le dernier terme étant strictement positif dès que $S_0 \ne S^\star$. Faute de
+courbure, la droite coupe la fonction en deux points : elle sous-estime les
+extrêmes ($S_0 \ll K$ et $S_0 \gg K$) et surestime la zone à la monnaie.
+
+\paragraph{Modèle 5 --- la parabole capture le gamma local.} L'ajout d'un terme
+quadratique, $\hat y_5(S_0) = a S_0^2 + b S_0 + c$, fait chuter l'erreur à
+$0{,}7206$\eur. L'identification avec le développement de
+Taylor~\eqref{eq:taylorint} à l'ordre deux donne directement
+\begin{equation}
+a^\star \approx \tfrac12 \Gamma^\star ,
+\end{equation}
+c'est-à-dire que le coefficient quadratique estime la moitié du gamma au point
+d'ajustement. C'est la démonstration la plus directe du rôle de la convexité :
+un seul degré de liberté supplémentaire, correctement placé, divise l'erreur par
+sept.
+
+\paragraph{Le défaut asymptotique du modèle 5.} La parabole capture la courbure
+locale au prix d'un comportement faux à l'infini. La théorie impose
+\begin{equation}
+\lim_{S_0 \to \infty} \frac{\partial C}{\partial S_0} = 1,
+\qquad
+\lim_{S_0 \to \infty} \frac{\partial^2 C}{\partial S_0^2} = 0,
+\end{equation}
+alors que $\lim_{S_0\to\infty} \partial \hat y_5/\partial S_0 = +\infty$. Le
+modèle diverge donc en $O(S_0^2)$ face à l'asymptote linéaire réelle
+$S_0 - Ke^{-rT}$ : il prédit $\hat y_5(300) \approx 528{,}50$\eur\ là où le prix
+vaut $204{,}88$\eur, ce qui viole la borne d'arbitrage $C(S_0) \le S_0$.
+
+\begin{retenir}[Ce que les modèles 4 et 5 établissent ensemble]
+La courbure n'est pas un raffinement, c'est la structure du problème : sans
+elle, l'erreur est bornée par le bas quelle que soit la quantité de données.
+Mais une courbure \emph{constante} --- ce qu'est un terme quadratique --- ne
+suffit pas non plus, car le gamma d'un call n'est pas constant : il est maximal
+à la monnaie et tend vers zéro dans les deux directions. Le modèle 5 est donc
+juste là où il a été ajusté et faux partout ailleurs.
+\end{retenir}
+
 \section{Le test à la monnaie}
 
 Le test est mené sur $S_0 = K = 100$\eur, $T = 1$, $r = 5\,\%$,
@@ -551,17 +604,26 @@ d'anticipation.
 
 \section{Limites}
 
-L'approximation polynomiale de degré 2 est efficace localement, mais elle viole
-le comportement asymptotique du call. La théorie impose
-\begin{equation}
-\lim_{S_0 \to \infty} \frac{\partial C}{\partial S_0} = 1,
-\qquad
-\lim_{S_0 \to \infty} \frac{\partial^2 C}{\partial S_0^2} = 0,
-\end{equation}
-alors que la parabole a une dérivée non bornée. Le modèle 5 prédit
-$\hat y(300) \approx 528{,}50$\eur\ là où le prix réel vaut $204{,}88$\eur, ce
-qui viole la borne d'arbitrage $C(S_0) \le S_0$. La convexité locale est
-capturée, le comportement à l'infini ne l'est pas.
+Les limites de l'approche polynomiale sont \emph{algébriques}, non
+statistiques : elles ne se déplacent pas en ajoutant des données.
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Le comportement asymptotique est faux.} Le modèle 5 diverge en
+$O(S_0^2)$ et viole la borne d'arbitrage $C(S_0) \le S_0$ ; aucun ajustement des
+coefficients ne peut le corriger, puisque c'est la forme fonctionnelle qui est
+en cause.
+\item \textbf{La positivité n'est pas garantie.} Rien n'empêche un polynôme de
+prédire un prix négatif aux bornes du domaine --- ce que fait le modèle 1
+lorsque $S_0 \to 0$.
+\item \textbf{Le gamma est au mieux constant.} Au degré 2, la dérivée seconde en
+$S$ ne dépend plus de $S$. Le chapitre~\ref{ch:p2} montre la conséquence en
+couverture : un delta affine dissipe quatre fois plus qu'un delta exact.
+\item \textbf{L'erreur est un biais, pas une variance.} Passer de 1\,000 à
+8\,000 points d'entraînement ne gagne que $0{,}006$\eur\ sur le modèle 3, et le
+même modèle ajusté sur les prix exacts avec toutes les données atteint la même
+valeur. Le plafond est celui de la classe de fonctions, pas celui de
+l'échantillon.
+\end{itemize}
 
 % =====================================================================
 \chapter{Réseaux informés par la physique}
