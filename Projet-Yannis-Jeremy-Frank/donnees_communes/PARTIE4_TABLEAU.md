@@ -41,9 +41,23 @@ faux — mieux vaut un refus qu'un tableau qu'on ne peut pas défendre.
 | méthode | RMSE prix (€) | IC 95 % | RMSE delta | erreur max (€) |
 |---|---|---|---|---|
 | *repère — régression degré 2* | *1.1338* | *[1.0691 ; 1.2032]* | *—* | *10.0139* |
-| Crank-Nicolson + régression (Jérémy) | | | | |
-| PINN / deep hedging (Yannis) | | | | |
-| Differential ML (Franck) | | | | |
+| Crank-Nicolson + régression (Jérémy) | *1.1479 ?* | *manquant* | | |
+| PINN / deep hedging (Yannis) | 0.0146 | [0.0140 ; 0.0151] | 0.0006 | 0.0551 |
+| Differential ML (Franck) | *voir §« point à trancher »* | | | |
+
+**État au 20 août.** Yannis a produit sa ligne avec `mesurer_resultat.py`, sur les
+2 000 lignes `test` : elle est utilisable telle quelle.
+
+La ligne de Jérémy est **en italique parce qu'elle n'est pas comparable**. Son
+1,1479 € vient d'une validation croisée K-Fold sur l'ensemble du jeu, pas des
+2 000 lignes `test`. Vérifié en reproduisant les deux protocoles sur le même
+modèle (degré 2 complet, 21 termes) :
+
+    découpe commune, contre prix_bs_exact    1.1338 €
+    K-Fold 5 plis sur tout le jeu            1.1442 €
+
+L'écart n'est pas dans son modèle, il est dans la façon de mesurer. Il lui suffit
+de relancer `mesurer_resultat.py` sur les lignes `test` — cinq minutes.
 
 La ligne en italique n'est pas un résultat, c'est le **plancher gratuit** : une
 régression polynomiale de degré 2 sur les cinq paramètres. Toute méthode qui ne
@@ -57,6 +71,15 @@ départageables.** Avec 2 000 lignes de test, le RMSE n'est connu qu'à ±6 % pr
 Si Jérémy sort 1,08 et Yannis 1,13, l'écart est dans le bruit : on écrit
 « indistinguables », on ne classe pas. Écrire un classement que la mesure ne
 porte pas est exactement le genre de chose qu'un jury va chercher.
+
+**Une seconde source d'incertitude, soulevée par Yannis et qui manquait ici.**
+Un réseau part d'une initialisation aléatoire. Yannis mesure un facteur ~2 entre
+ses graines 42, 43 et 44 — bien plus large que les ±6 % du bootstrap, qui ne
+mesure que le tirage du jeu de test. Ça concerne Yannis et Franck, pas Jérémy
+dont la régression est déterministe. Conséquence : pour les deux réseaux, une
+ligne du tableau devrait citer plusieurs graines, ou au minimum annoncer
+laquelle. Yannis déclare la moins bonne de ses trois, ce qui est la convention
+prudente.
 
 Si deux résultats sont trop proches pour être départagés et que ça vous gêne :
 on peut agrandir le jeu de **test** — et **personne n'a besoin de réentraîner**,
