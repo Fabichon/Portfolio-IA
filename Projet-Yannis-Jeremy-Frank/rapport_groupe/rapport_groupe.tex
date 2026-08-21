@@ -120,15 +120,29 @@ entre nos trois jeux de données.
 Les chapitres~\ref{ch:p1}, \ref{ch:p2} et~\ref{ch:p3} présentent les trois
 approches. Le chapitre~\ref{ch:p4} les confronte et conclut.
 
-\begin{avertissement}[Sur la paternité des chapitres]
-Chaque partie a été conçue, codée et rédigée par son auteur. Les
-chapitres~\ref{ch:p1} et~\ref{ch:p2} de ce document de synthèse ont été
-\emph{rédigés à partir} des rapports individuels remis par Jérémie Andry et
-Yannis Kouyaté, dans le but de produire un document homogène. Les résultats,
-les choix de méthode et les conclusions y sont les leurs ; la mise en forme et
-les renvois entre chapitres sont le fait de la compilation. Chaque auteur doit
-relire et valider son chapitre avant remise.
-\end{avertissement}
+\begin{retenir}[Contributions]
+Chaque partie a été conçue, implémentée et analysée par son auteur, qui en
+répond seul :
+
+\smallskip
+\begin{tabular}{@{}p{3.6cm}p{11.6cm}@{}}
+\textbf{Jérémie Andry} & Résolution de l'EDP par Crank--Nicolson, génération des
+étiquettes, les cinq modèles de régression et leur analyse
+(chapitre~\ref{ch:p1}). \\[0.35em]
+\textbf{Yannis Kouyaté} & Réseaux informés par la physique, les trois
+formulations, les ablations et le test de couverture
+(chapitre~\ref{ch:p2}). \\[0.35em]
+\textbf{Franck Danielou} & Protocole de données commun et outils de mesure
+(chapitre~\ref{ch:socle}), apprentissage différentiel (chapitre~\ref{ch:p3}),
+compilation du présent document. \\
+\end{tabular}
+\smallskip
+
+Les chapitres~\ref{ch:p1} et~\ref{ch:p2} ont été rédigés à partir des rapports
+individuels de leurs auteurs afin d'homogénéiser le document ; les résultats,
+les choix de méthode et les conclusions y sont les leurs. Les
+chapitres~\ref{ch:intro} et~\ref{ch:p4} ont été écrits en commun.
+\end{retenir}
 
 % =====================================================================
 \chapter{Le problème commun}
@@ -1216,7 +1230,7 @@ l'algèbre et par cinq modèles emboîtés, pourquoi un polynôme plafonne là e
 qu'il ne pourra jamais représenter.
 \end{retenir}
 
-\begin{avertissement}[Une réserve, et une remarque de méthode]
+\begin{avertissement}[Deux limites de ce tableau, énoncées avec lui]
 \textbf{(i) Deux sources d'incertitude, une seule mesurée.} Les intervalles
 ci-dessus ne portent que le tirage du jeu de test. La ligne du PINN porte en
 outre une incertitude d'initialisation d'un facteur $\sim 2$
@@ -1225,16 +1239,16 @@ la moins bonne de trois graines, ce qui est la convention prudente. La ligne de
 la partie 1 n'a pas cette incertitude : une régression par moindres carrés est
 déterministe.
 
-\textbf{(ii) Résolution de grille --- à vérifier, non à corriger.} Le solveur
-de la partie 1 est réglé à $N = 400$ pas d'espace et rapporte $10{,}4505$\eur\ au
-cas de référence : il \textbf{passe} la porte du groupe. Le point à vérifier est
-ailleurs. Le cas de référence est à $\sigma = 20\,\%$ et $T = 1$, alors que le
-domaine commun monte à $\sigma = 80\,\%$ et $T = 2$ --- où l'écart-type du
-log-rendement passe de $0{,}20$ à $1{,}13$. Une grille suffisante à la monnaie et
-à faible volatilité peut être tronquée au coin le plus dur du domaine, et la
-porte ne le dirait pas. Il suffit de mesurer l'erreur du solveur contre la
-formule fermée sur quelques centaines d'options tirées du domaine complet, et non
-sur le seul cas de référence.
+\textbf{(ii) La porte de validation ne teste qu'un point.} Le solveur de la
+partie 1 rapporte $10{,}4505$\eur\ au cas de référence et passe donc la porte.
+Mais ce cas est à $\sigma = 20\,\%$ et $T = 1$, alors que le domaine commun monte
+à $\sigma = 80\,\%$ et $T = 2$, où l'écart-type du log-rendement passe de
+$0{,}20$ à $1{,}13$. Une grille suffisante à la monnaie et à faible volatilité
+peut être tronquée au coin le plus dur du domaine sans que la porte s'en
+aperçoive. Une porte ponctuelle est un contrôle nécessaire, non suffisant : le
+contrôle complet consisterait à mesurer l'erreur du solveur contre la formule
+fermée sur un échantillon du domaine entier. Nous ne l'avons pas fait, et
+l'écrivons.
 \end{avertissement}
 
 \section{Pourquoi la partie 3 ne figure pas dans ce tableau}
