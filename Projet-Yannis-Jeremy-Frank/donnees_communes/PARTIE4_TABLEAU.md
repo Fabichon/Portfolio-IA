@@ -33,6 +33,24 @@ Si vous ne savez pas à quoi doit ressembler le CSV :
 il lit les bonnes lignes, applique un modèle et écrit le CSV. Un seul bloc est à
 remplacer par votre modèle, il est signalé en majuscules dans le fichier.
 
+**Si votre modèle est entraîné à paramètres figés** (seul le spot varie), il
+vit sur `options_fixes` et non sur `options_aleatoires`. Mesurez-le avec :
+
+```bash
+python mesurer_resultat.py mon_modele.csv --table options_fixes
+```
+
+Les deux tables ont leurs propres `id`, dont **400 se recouvrent en désignant des
+options différentes** : se tromper de table donnerait un chiffre faux. Le script
+le détecte et vous dit laquelle prendre.
+
+**Plusieurs modèles à la fois** — passez tous les fichiers d'un coup, le tableau
+sort d'une traite et les intervalles sont comparables entre eux :
+
+```bash
+python mesurer_resultat.py modele1.csv modele2.csv modele3.csv
+```
+
 > **Ne modifiez ni les données, ni le domaine, ni la découpe.** Le jeu de test est
 > un objet fixe, identique pour tout le monde. Si l'un de nous change les bornes
 > de `k` ou de `sigma`, retire des lignes ou refait son propre tirage, sa colonne

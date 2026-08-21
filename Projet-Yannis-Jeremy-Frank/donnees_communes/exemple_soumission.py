@@ -32,6 +32,14 @@ import numpy as np
 import pandas as pd
 
 DOSSIER = Path(__file__).resolve().parent
+
+# QUELLE TABLE ? Celle sur laquelle votre modèle est entraîné.
+#   options_aleatoires : les cinq paramètres varient  -> FEATURES ci-dessous
+#   options_fixes      : seul le spot varie           -> FEATURES = ["s_0"]
+# Les deux tables ont leurs propres `id`, et 400 d'entre eux se recouvrent en
+# désignant des options DIFFÉRENTES. Se tromper de table est donc une erreur
+# réelle ; mesurer_resultat.py la détecte et vous dit laquelle prendre.
+TABLE = "options_aleatoires"
 FEATURES = ["s_0", "k", "t", "r", "sigma"]
 SORTIE = DOSSIER / "ma_soumission.csv"
 
@@ -40,7 +48,7 @@ SORTIE = DOSSIER / "ma_soumission.csv"
 #    `sous_ensemble` décide lequel est lequel. On ne la recalcule pas.
 # --------------------------------------------------------------------------
 with sqlite3.connect(DOSSIER / "donnees_communes.db") as connexion:
-    donnees = pd.read_sql("SELECT * FROM options_aleatoires", connexion)
+    donnees = pd.read_sql(f"SELECT * FROM {TABLE}", connexion)
 
 entrainement = donnees[donnees.sous_ensemble == "entrainement"]   # 8 000 lignes
 test = donnees[donnees.sous_ensemble == "test"]                   # 2 000 lignes
@@ -85,4 +93,5 @@ pd.DataFrame({"id": test.id.to_numpy(), "prix_predit": prix_predit}).to_csv(
 
 print(f"Écrit : {SORTIE.name}  ({len(test)} lignes)")
 print("Mesurez-la maintenant :")
-print(f'    python mesurer_resultat.py {SORTIE.name} --nom "votre méthode"')
+option = "" if TABLE == "options_aleatoires" else f" --table {TABLE}"
+print(f'    python mesurer_resultat.py {SORTIE.name}{option} --nom "votre méthode"')
