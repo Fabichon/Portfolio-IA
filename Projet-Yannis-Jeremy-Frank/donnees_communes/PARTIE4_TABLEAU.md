@@ -43,7 +43,8 @@ faux — mieux vaut un refus qu'un tableau qu'on ne peut pas défendre.
 | *repère — régression degré 2* | *1.1338* | *[1.0691 ; 1.2032]* | *—* | *10.0139* |
 | Crank-Nicolson + régression (Jérémy) | *1.1479 ?* | *manquant* | | |
 | PINN / deep hedging (Yannis) | 0.0146 | [0.0140 ; 0.0151] | 0.0006 | 0.0551 |
-| Differential ML (Franck) | *voir §« point à trancher »* | | | |
+
+La partie 3 **ne figure pas dans ce tableau** : décision prise, voir plus bas.
 
 **État au 20 août.** Yannis a produit sa ligne avec `mesurer_resultat.py`, sur les
 2 000 lignes `test` : elle est utilisable telle quelle.
@@ -86,17 +87,55 @@ on peut agrandir le jeu de **test** — et **personne n'a besoin de réentraîne
 chacun réévalue son modèle déjà entraîné. 8 000 points de test divisent
 l'incertitude par deux, pour une minute de calcul.
 
-## Le point à trancher demain
+## Décision : la partie 3 est présentée à part
+
+**Tranché le 20 août, Yannis et Franck d'accord.** Le tableau commun compare
+deux méthodes ; la partie 3 est présentée comme une étude séparée.
 
 Les trois parties ne répondent pas à la même question, et le tableau ne doit pas
 faire croire le contraire :
 
 - **Jérémy** et **Yannis** produisent un prix. Le RMSE ci-dessus les compare
-  directement.
+  directement — c'est le bon outil pour eux deux.
 - **La partie 3** ne compare pas une méthode à une autre méthode : elle compare
   **un réseau entraîné avec les dérivées à exactement le même réseau entraîné
-  sans**. Son résultat est un rapport (×2.16 sur le delta, ×5 en données), pas un
-  RMSE sur ce jeu.
+  sans**. C'est une étude d'ablation. Son résultat est un *rapport* entre deux
+  entraînements, pas une distance à la solution exacte.
+
+**Pourquoi lui donner une ligne serait trompeur.** Les réseaux de la partie 3
+sont entraînés sur des budgets délibérément minuscules — c'est le sujet même :
+mesurer l'efficacité en données. Leur RMSE sur les 2 000 lignes serait mauvais
+comparé à un PINN entraîné jusqu'à convergence, et le tableau conclurait « la
+méthode de Franck est moins bonne » alors qu'il aurait comparé un budget de
+32 000 trajectoires à un entraînement complet. Ce serait une erreur de catégorie,
+pas une mesure.
+
+**La phrase à dire si on pose la question.** « Je n'ai pas de ligne dans ce
+tableau parce que je ne mesure pas la même chose. Eux mesurent la distance entre
+une méthode et la solution exacte. Moi je mesure ce que l'ajout des dérivées
+apporte, à réseau et budget rigoureusement identiques. Mon unité est un rapport,
+pas un euro. »
+
+### Ce que la partie 3 apporte au rapport de groupe
+
+À présenter en section propre, pas en ligne de tableau :
+
+| ce qui est comparé | résultat |
+|---|---|
+| même réseau, avec dérivées contre sans, précision du delta | **×2.16** [1.93 ; 2.42] |
+| même chose, exprimée en données nécessaires | **×5.4** [4.0 ; 7.8] |
+| Grecques inutilisables (gamma négatif sur un call) | **0 %** contre 3,3 % |
+| perte extrême en couverture (VaR 99 %) | **1,37 €** contre 2,42 € — optimum 1,12 € |
+
+Et le résultat qui a le plus de valeur scientifique, parce qu'il contredit
+l'attente : l'article annonce un gain de 100 à 1000, nous mesurons 5. Ce n'est
+pas la dimension qui gouverne le gain mais la **redondance des dérivées** — cinq
+dérivées quasi colinéaires ne valent pas cinq informations.
+
+> **Attention en réunion** : le test de couverture de Yannis (52 rebalancements,
+> 20 000 trajectoires) et celui de la partie 3 (252 rebalancements, 10 000
+> trajectoires) **ne sont pas le même test**. Les chiffres 0,952 € et 1,37 € ne
+> se comparent pas. Ne pas les mettre côte à côte.
 
 Deux façons honnêtes de le présenter, à choisir ensemble :
 
