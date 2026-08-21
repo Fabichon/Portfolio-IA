@@ -120,12 +120,13 @@ entre nos trois jeux de données.
 Les chapitres~\ref{ch:p1}, \ref{ch:p2} et~\ref{ch:p3} présentent les trois
 approches. Le chapitre~\ref{ch:p4} les confronte et conclut.
 
+\medskip
 \begin{retenir}[Contributions]
 Chaque partie a été conçue, implémentée et analysée par son auteur, qui en
 répond seul :
 
 \smallskip
-\begin{tabular}{@{}p{3.6cm}p{11.6cm}@{}}
+\begin{tabular}{@{}p{3.4cm}p{11.2cm}@{}}
 \textbf{Jérémie Andry} & Résolution de l'EDP par Crank--Nicolson, génération des
 étiquettes, les cinq modèles de régression et leur analyse
 (chapitre~\ref{ch:p1}). \\[0.35em]
@@ -186,7 +187,7 @@ utilise ses dérivées, appelées \emph{Grecques} :
 \end{equation}
 
 Le delta fixe la quantité d'actif à détenir pour neutraliser le risque de
-première ordre. Le gamma mesure la convexité du prix, donc la fréquence à
+premier ordre. Le gamma mesure la convexité du prix, donc la fréquence à
 laquelle cette couverture doit être réajustée.
 
 C'est le point qui structure tout ce rapport : \textbf{rien ne garantit qu'un
@@ -1110,10 +1111,15 @@ réseau classique & $2{,}42$\eur \\
 
 Le twin est proche de l'optimum ; la baseline double la perte extrême.
 
-\begin{figure}[h]
+\begin{figure}[p]
 \centering
-\includegraphics[width=0.92\textwidth]{figures/exp3_pnl_couverture.png}
-\caption{Distribution du P\&L de couverture.}
+\includegraphics[width=0.60\textwidth]{figures/exp3_pnl_panneau1.png}\\[0.4em]
+\includegraphics[width=0.575\textwidth]{figures/exp3_pnl_panneau2.png}\\[0.4em]
+\includegraphics[width=0.577\textwidth]{figures/exp3_pnl_panneau3.png}
+\caption{Distribution du P\&L résiduel d'une couverture en delta, à 12, 52 et
+252 rebalancements. Mêmes trajectoires et même prix de vente pour les trois
+stratégies. Plus la couverture est fréquente, plus l'écart entre les trois
+deltas devient visible. Les trois panneaux partagent l'échelle verticale du premier.}
 \end{figure}
 
 \subsection{$\lambda$ n'est pas un hyperparamètre à régler}
