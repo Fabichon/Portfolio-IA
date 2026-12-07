@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Sorties volumineuses et INTÉGRALEMENT REGÉNÉRABLES depuis la graine du
+# config.yaml. Les garder dans l'historique alourdirait le dépôt de 15 Mo sans
+# rien apporter : le protocole est déterministe, ces fichiers se reconstruisent
+# à l'identique.
+#   dataset_partie3_trajectoires.csv  ->  python experiences/exporter_dataset.py
+#   dataset_partie3_*_5d.csv          ->  python experiences/exporter_dataset.py
+#   exp3_pnl_brut.csv                 ->  python experiences/exp3_pnl_couverture.py
+# Les CSV de synthèse et les figures, eux, restent versionnés.
+resultats/dataset_partie3_trajectoires.csv
+resultats/dataset_partie3_parametres_5d.csv
+resultats/exp3_pnl_brut.csv
+
+# Archive de partage, reconstruite par exporter_dataset.py puis zip.
+donnees_partie3.zip
+
+# Diaporama autonome : regenerable par presentation/construire_autonome.py
+presentation/soutenance_autonome.html

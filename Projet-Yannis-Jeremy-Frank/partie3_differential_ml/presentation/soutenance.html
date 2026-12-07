@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Differential Machine Learning — soutenance</title>
+<style>
+:root{
+  --encre:#15181d;
+  --encre2:#4a5260;
+  --encre3:#7b8394;
+  --fond:#fbfaf8;
+  --surface:#ffffff;
+  --trait:#dcd9d3;
+  --twin:#1f77b4;
+  --classique:#e8703a;
+  --vert:#2f7d55;
+  --accent:#1f77b4;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--fond);
+  color:var(--encre);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+#deck{position:relative;width:100vw;height:100vh}
+
+.slide{
+  position:absolute;inset:0;
+  display:none;
+  flex-direction:column;
+  justify-content:center;
+  padding:4.5vmin 7vmin 8vmin;
+  /* Garde-fou : une diapo trop dense défile plutôt que d'être rognée
+     silencieusement — un contenu coupé ne se voit qu'au moment de projeter. */
+  overflow-y:auto;
+}
+.slide.actif{display:flex}
+
+/* ---------- typographie ---------- */
+h1{font-size:clamp(30px,6.2vmin,74px);line-height:1.1;letter-spacing:-.02em;font-weight:700}
+h2{font-size:clamp(24px,4.4vmin,52px);line-height:1.15;letter-spacing:-.015em;font-weight:650;margin-bottom:.7em}
+h2 .sur{display:block;font-size:.42em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--encre3);margin-bottom:.55em}
+p,li{font-size:clamp(16px,2.7vmin,30px);line-height:1.5;color:var(--encre2)}
+p+p{margin-top:.7em}
+strong{color:var(--encre);font-weight:650}
+em{font-style:normal;color:var(--twin);font-weight:600}
+ul{list-style:none}
+li{position:relative;padding-left:1.5em;margin-bottom:.6em}
+li::before{content:"";position:absolute;left:.25em;top:.62em;width:.42em;height:.42em;border-radius:50%;background:var(--trait)}
+li.oui::before{background:var(--vert)}
+li.non::before{background:var(--classique)}
+
+.grand{font-size:clamp(34px,8.2vmin,100px);font-weight:700;letter-spacing:-.03em;line-height:1}
+.chiffre{font-variant-numeric:tabular-nums}
+.legende{font-size:clamp(13px,1.95vmin,20px);color:var(--encre3);line-height:1.45;margin-top:.9em}
+.twin{color:var(--twin)}
+.classique{color:var(--classique)}
+.vert{color:var(--vert)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;font-variant-ligatures:none}
+
+/* ---------- blocs ---------- */
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:5vmin;align-items:center}
+.deux.large-gauche{grid-template-columns:1.25fr 1fr}
+.trois{display:grid;grid-template-columns:repeat(3,1fr);gap:3vmin}
+
+.carte{
+  background:var(--surface);border:1px solid var(--trait);
+  border-radius:10px;padding:2.4vmin 2.6vmin;
+}
+.carte h3{font-size:clamp(15px,2.35vmin,25px);font-weight:650;margin-bottom:.5em;color:var(--encre)}
+.carte p,.carte li{font-size:clamp(14px,2.1vmin,23px);line-height:1.45}
+
+pre{
+  background:#f4f2ee;border:1px solid var(--trait);border-left:3px solid var(--accent);
+  border-radius:8px;padding:2vmin 2.4vmin;overflow-x:auto;
+  font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  font-size:clamp(13px,2.15vmin,23px);line-height:1.6;color:var(--encre);
+}
+pre .cm{color:var(--encre3)}
+pre .cle{color:#9b3fa8}
+pre .surligne{background:#fff2c9;border-radius:3px;padding:1px 3px;font-weight:600}
+
+.encadre{
+  border-left:4px solid var(--accent);
+  background:#eef5fb;
+  border-radius:0 8px 8px 0;
+  padding:2.2vmin 2.6vmin;
+}
+.encadre p{color:var(--encre);font-weight:500}
+.encadre.alerte{border-left-color:var(--classique);background:#fdf1ea}
+
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:.55em .7em;font-size:clamp(13px,2.2vmin,25px);border-bottom:1px solid var(--trait)}
+th{font-weight:600;color:var(--encre3);font-size:clamp(12px,1.75vmin,19px);text-transform:uppercase;letter-spacing:.06em}
+td.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+tr.fort td{font-weight:650;color:var(--encre)}
+.ic{color:var(--encre3);font-size:.86em}
+
+figure{margin:0;text-align:center}
+figure img{max-width:100%;max-height:56vh;object-fit:contain;border-radius:8px;border:1px solid var(--trait);background:#fff}
+figure.plein img{max-height:64vh}
+
+/* ---------- titre ---------- */
+.titre{justify-content:center}
+.titre .kicker{font-size:clamp(12px,1.9vmin,20px);letter-spacing:.14em;text-transform:uppercase;color:var(--encre3);font-weight:600;margin-bottom:1.6em}
+.titre h1{max-width:19em}
+.titre .sous{font-size:clamp(16px,2.6vmin,30px);color:var(--encre2);margin-top:1em;max-width:26em}
+.titre .auteur{margin-top:3.2em;font-size:clamp(14px,2.1vmin,22px);color:var(--encre2)}
+.titre .auteur b{color:var(--encre);font-weight:650}
+
+/* ---------- chrome ---------- */
+.pied{
+  position:absolute;left:7vmin;right:7vmin;bottom:3.2vmin;
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:clamp(10px,1.5vmin,15px);color:var(--encre3);
+  border-top:1px solid var(--trait);padding-top:1.2vmin;
+}
+.pied .sect{letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+#jauge{position:fixed;left:0;top:0;height:3px;background:var(--accent);width:0;transition:width .18s ease;z-index:50}
+#aide{
+  position:fixed;right:2vmin;bottom:2vmin;font-size:12px;color:var(--encre3);
+  background:var(--surface);border:1px solid var(--trait);border-radius:6px;
+  padding:6px 10px;opacity:.85;z-index:50;
+}
+
+/* Impression / export PDF.
+   13,333 × 7,5 pouces = le format 16:9 « widescreen » standard des
+   diaporamas : le PDF se projette sans bandes noires. Les tailles en vmin
+   restent proportionnelles, vmin valant alors le petit côté de la page. */
+@page{size:13.333in 7.5in;margin:0}
+@media print{
+  html,body{overflow:visible;height:auto;background:#fff}
+  #jauge,#aide{display:none}
+  .slide{display:flex !important;position:relative;inset:auto;
+         width:13.333in;height:7.5in;overflow:hidden;
+         page-break-after:always;break-after:page}
+  .slide:last-child{page-break-after:auto;break-after:auto}
+  figure img{max-height:52vh}
+  /* Les aplats de couleur (encadrés, cartes) doivent survivre à l'impression :
+     sans cela, Chrome les supprime et les repères visuels disparaissent. */
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div id="jauge"></div>
+<div id="deck">
+
+<!-- 1 -->
+<section class="slide titre" data-sect="">
+  <div class="kicker">Projet IA — Partie 3 · CY Cergy Paris Université</div>
+  <h1>Apprendre les dérivées<br>plutôt que les déduire</h1>
+  <p class="sous">Une évaluation du <em>Differential Machine Learning</em> de Huge &amp; Savine (Danske Bank, 2020)</p>
+  <p class="auteur"><b>Franck Danielou</b> — Master MACIA</p>
+</section>
+
+<!-- 2 -->
+<section class="slide" data-sect="Le problème">
+  <h2><span class="sur">Le problème</span>Un desk n'achète pas un prix.<br>Il achète des dérivées.</h2>
+  <div class="deux">
+    <div>
+      <ul>
+        <li>Le <strong>prix</strong> sert à facturer <strong>une fois</strong>.</li>
+        <li>Le <strong>delta</strong> <span class="mono">∂V/∂S</span> sert à <strong>chaque rebalancement</strong> — c'est la quantité de sous-jacent à détenir.</li>
+        <li>Le <strong>gamma</strong> <span class="mono">∂²V/∂S²</span> dit à quelle vitesse ce delta bouge.</li>
+      </ul>
+    </div>
+    <div class="encadre">
+      <p>Or <strong>approcher une fonction et approcher sa pente sont deux problèmes différents.</strong></p>
+      <p style="margin-top:.8em">Ajoutez une petite oscillation à une courbe : les valeurs bougent à peine, les pentes explosent.</p>
+      <p style="margin-top:.8em">Une régression sur les prix n'optimise que la première distance. <strong>La seconde n'apparaît nulle part dans sa loss.</strong></p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Le problème</span><span class="chiffre">2</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide" data-sect="Le problème">
+  <h2><span class="sur">Et ce n'est pas théorique</span>Un réseau classique produit des gammas négatifs</h2>
+  <div class="deux large-gauche">
+    <div>
+      <p class="grand classique">3,3 %</p>
+      <p class="legende" style="font-size:clamp(13px,2vmin,22px);color:var(--encre2);margin-top:.5em">
+        de la grille d'évaluation où le gamma prédit est <strong>négatif</strong>,
+        pour le réseau classique entraîné sur 16 384 trajectoires.<br>
+        Quartile supérieur : <strong>12,3 %</strong>.
+      </p>
+    </div>
+    <div class="encadre alerte">
+      <p><strong>Un gamma négatif sur un call est une impossibilité financière.</strong> Le prix d'un call est convexe en S.</p>
+      <p style="margin-top:.8em">Un modèle qui l'affiche prescrit de <strong>vendre du sous-jacent quand le marché monte</strong>.</p>
+      <p style="margin-top:.8em">Un desk le rejette sur ce seul constat — <strong>quelle que soit sa RMSE</strong>.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Le problème</span><span class="chiffre">3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide" data-sect="La question">
+  <h2><span class="sur">La question de recherche</span></h2>
+  <div class="encadre" style="padding:4vmin">
+    <p style="font-size:clamp(19px,3.2vmin,38px);line-height:1.35;font-weight:600">
+      Si l'information différentielle est ce qui permet à un modèle de capturer la
+      non-linéarité du prix, que se passe-t-il quand on la fournit
+      <em>directement comme label</em> ?
+    </p>
+  </div>
+  <p style="margin-top:2.4vmin"><strong>Ce que nous avons cherché à faire :</strong> non pas confirmer la méthode,
+     mais la mesurer sous un protocole <strong>capable de la contredire</strong>.</p>
+  <div class="pied"><span class="sect">La question</span><span class="chiffre">4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide" data-sect="La méthode">
+  <h2><span class="sur">Idée 1 sur 2</span>Le simulateur Monte Carlo est différentiable</h2>
+  <div class="deux large-gauche">
+    <div>
+<pre><span class="cm"># une trajectoire de Black-Scholes</span>
+S0.requires_grad_(<span class="cle">True</span>)
+
+S_T = S0 * torch.exp((r - 0.5*sigma**2)*T
+                     + sigma*torch.sqrt(T)*Z)
+Y   = torch.exp(-r*T) * clamp(S_T - K, min=0)
+
+dYdS0, = torch.autograd.grad(Y, S0)   <span class="cm"># ← gratuit</span></pre>
+    </div>
+    <div>
+      <ul>
+        <li>C'est une <strong>composition de fonctions dérivables</strong> de S₀.</li>
+        <li>PyTorch en rend <span class="mono">∂Y/∂S₀</span> — la <strong>dérivée pathwise</strong> — <strong>sans qu'on écrive aucune formule</strong>.</li>
+        <li class="oui">Chaque trajectoire porte désormais <strong>deux informations au lieu d'une</strong>, au même coût de simulation.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="legende"><strong>Pourquoi c'est ce qui rend la méthode générale :</strong> passer de 1 à 5 sous-jacents ne demande
+     aucune formule nouvelle — <span class="mono">autograd</span> rend cinq dérivées au lieu d'une. Vérifié contre la formule
+     analytique <strong>trajectoire par trajectoire</strong> à 4,4 × 10⁻¹⁶.</p>
+  <div class="pied"><span class="sect">La méthode</span><span class="chiffre">5</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide" data-sect="La méthode">
+  <h2><span class="sur">Idée 2 sur 2</span>Le réseau apprend les deux — c'est toute la méthode</h2>
+  <div class="encadre" style="text-align:center;padding:3vmin">
+    <p class="mono" style="font-size:clamp(20px,3.6vmin,42px);font-weight:600">L = MSE(V) + λ · MSE(∇V)</p>
+  </div>
+  <div class="deux" style="margin-top:3vmin">
+    <div class="carte">
+      <h3>Le « twin network » n'est pas deux réseaux</h3>
+      <p>Il y a <strong>un seul réseau, un seul jeu de poids</strong>. Le jumeau est son propre
+         graphe de rétropropagation : la passe avant produit V, la passe arrière
+         symbolique produit ∇V, et <strong>les deux vivent dans le même graphe</strong>.</p>
+    </div>
+    <div class="carte">
+      <h3>La baseline, c'est λ = 0</h3>
+      <p>Mêmes données, <strong>mêmes poids initiaux</strong>, même ordre de batches, même
+         critère d'arrêt. <strong>Seul λ diffère.</strong></p>
+      <p style="margin-top:.6em">Contrôle bloquant : λ = 0 doit reproduire la baseline à 1e-12.
+         Écart mesuré sur 20 graines : <strong class="vert">0,000e+00</strong>.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">La méthode</span><span class="chiffre">6</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-sect="La méthode">
+  <h2><span class="sur">Le détail qui surprend</span>Une seule trajectoire Monte Carlo par point</h2>
+  <div class="deux">
+    <div>
+      <p>Le label de prix est donc un estimateur <strong>extrêmement bruité</strong> :
+         le nuage <span class="mono">(S₀, Y)</span> ne ressemble pas du tout à la courbe cherchée,
+         et <strong>49 % des payoffs valent exactement zéro</strong>.</p>
+      <p><strong>C'est volontaire, et c'est le cœur du sujet.</strong></p>
+    </div>
+    <div class="carte">
+      <h3>Pourquoi c'est correct</h3>
+      <p>Le label est <strong>non biaisé</strong> : sa moyenne conditionnelle est le vrai prix.
+         Le réseau, en ajustant beaucoup de points bruités, retrouve la courbe.</p>
+      <h3 style="margin-top:1.2em">Pourquoi c'est le sujet</h3>
+      <p>Moyenner 100 trajectoires par point coûterait 100× plus cher pour 100× moins de points.
+         Le pari : <strong>beaucoup de points très bruités battent peu de points propres</strong> —
+         et le terme différentiel est ce qui fait gagner ce pari.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">La méthode</span><span class="chiffre">7</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-sect="La méthode">
+  <h2><span class="sur">Trois pièges d'implémentation</span>Ce qui casse si on les ignore</h2>
+  <div class="trois">
+    <div class="carte">
+      <h3 class="mono">create_graph=True</h3>
+      <p>Sans ce drapeau, ∇V est une <strong>constante détachée</strong> : MSE(∇V) a une dérivée nulle
+         par rapport aux poids.</p>
+      <p style="margin-top:.7em"><strong>On entraînerait un réseau classique en croyant faire du differential ML</strong> —
+         et ça tourne, ça converge, ça a l'air normal.</p>
+    </div>
+    <div class="carte">
+      <h3>Activation lisse obligatoire</h3>
+      <p>Un ReLU est affine par morceaux : delta en escalier, <strong>gamma identiquement nul presque partout</strong>.</p>
+      <p style="margin-top:.7em">Comme on entraîne <em>sur</em> des dérivées, la question « le gamma est-il exploitable ? »
+         n'aurait plus de sens. Le code <strong>refuse explicitement</strong> <span class="mono">relu</span>.</p>
+    </div>
+    <div class="carte">
+      <h3>Normaliser avant la loss</h3>
+      <p>V ≈ 10 € et ∂V/∂S ≈ 0,5 — <strong>deux ordres de grandeur</strong>. Sommés bruts, le prix écrase
+         le gradient et <strong>λ ne pilote plus rien</strong>.</p>
+      <p style="margin-top:.7em">En variables centrées-réduites, λ = 1 signifie réellement « autant de poids au gradient qu'au prix ».</p>
+    </div>
+  </div>
+  <p class="legende"><strong>Le premier piège est silencieux</strong>, et le test naturel ne le détecte pas : la <em>valeur</em> du gradient
+     est la même avec ou sans le drapeau. D'où une porte de validation dédiée, qui rétropropage une loss purement
+     différentielle et vérifie que les poids reçoivent un gradient non nul.</p>
+  <div class="pied"><span class="sect">La méthode</span><span class="chiffre">8</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-sect="Protocole">
+  <h2><span class="sur">Protocole</span>Ce qui rend la mesure opposable</h2>
+  <ul>
+    <li><strong>Le budget se compte en pas de gradient, pas en époques.</strong> À budget d'époques fixé, un jeu de 64
+        trajectoires reçoit <strong>1 pas par époque</strong> contre 52 pour un jeu de 16 384 — 50× moins de calcul,
+        exactement le confondant à écarter.</li>
+    <li><strong>Le critère de sélection est identique pour les deux modèles — et il favorise la baseline.</strong>
+        Elle bénéficie des labels différentiels <em>pour la sélection de modèle, jamais pour l'entraînement</em>.
+        La comparaison en devient conservatrice.</li>
+    <li><strong>Aucun écart n'est commenté sans son intervalle de confiance</strong> (bootstrap, 10 000 tirages,
+        graines appariées). Un IC contenant la valeur neutre ⇒ <strong>non concluant</strong>, jamais « vérifié ».</li>
+    <li><strong>16 portes de validation</strong> tournent avant toute expérience — formules fermées à 1e-4,
+        autodiff = formule pathwise <em>point à point</em> à 4,4e-16, gamma du réseau contre différences finies à 2,6e-10.</li>
+  </ul>
+  <div class="pied"><span class="sect">Protocole</span><span class="chiffre">9</span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 1</span>Sur le delta, l'écart est flagrant</h2>
+  <figure class="plein">
+    <img src="../resultats/exp1_trois_panneaux.png" alt="Trois panneaux : prix, delta, efficacité de données">
+  </figure>
+  <p class="legende"><strong>Gauche</strong> — les labels d'entraînement, un tirage par point : le nuage ne ressemble pas à la courbe, et les deux modèles la retrouvent quand même.
+     <strong>Centre</strong> — le delta : la courbe du <span class="classique">réseau classique</span> <strong>redescend</strong> au-delà de S ≈ 120, ce que N(d₁) ne fait jamais.
+     <strong>Droite</strong> — RMSE du delta contre budget, médiane et IQR sur 20 graines.</p>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">10</span></div>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 1 — chiffré</span>Deux fois plus précis, mais pas plus rapide</h2>
+  <div class="deux">
+    <div>
+      <table>
+        <tr><th>grandeur</th><th style="text-align:right">mesure (20 graines)</th></tr>
+        <tr class="fort"><td>rapport de précision, delta</td><td class="num">×2,16 <span class="ic">[1,93 ; 2,42]</span></td></tr>
+        <tr><td>rapport de précision, prix</td><td class="num">×1,47 <span class="ic">[1,30 ; 1,67]</span></td></tr>
+        <tr class="fort"><td>gain horizontal en trajectoires</td><td class="num">×5,4 <span class="ic">[4,0 ; 7,8]</span></td></tr>
+        <tr><td>différence de pentes</td><td class="num">−0,058 <span class="ic">[−0,166 ; +0,043]</span></td></tr>
+      </table>
+    </div>
+    <div class="encadre">
+      <p><strong>Le twin ne converge pas plus vite — il est décalé.</strong></p>
+      <p style="margin-top:.8em">L'IC sur la différence de pentes contient zéro : les deux courbes descendent à la même vitesse.
+         Le gain est <strong>constant</strong>, pas croissant avec les données.</p>
+      <p style="margin-top:.8em"><strong>Précaution :</strong> un IC contenant zéro parce que l'effet est nul et un IC contenant zéro
+         parce que la mesure est floue se ressemblent. Ici les pentes sont déterminées à <strong>±0,08</strong> — c'est bien une absence d'effet.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">11</span></div>
+</section>
+
+<!-- 12 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 2 — le plus important</span>Le gamma s'améliore… alors qu'il n'est jamais supervisé</h2>
+  <div class="deux large-gauche">
+    <div>
+      <ul>
+        <li>Les labels différentiels sont des dérivées <strong>premières</strong> : <span class="mono">∂Y/∂S₀</span>, rien d'autre.</li>
+        <li>Le gamma est une dérivée <strong>seconde du réseau lui-même</strong>, obtenue par double autodiff <strong>au moment de l'évaluation</strong>.</li>
+        <li class="non"><strong>Il n'entre dans aucune loss, à aucun moment, pour aucun des deux modèles.</strong>
+            Vérifiable en une ligne : <span class="mono">_perte_composite</span> ne reçoit que <span class="mono">y</span> et <span class="mono">dydx</span>.</li>
+      </ul>
+      <p style="margin-top:1.2em">Et pourtant sa RMSE s'améliore de <strong class="twin">×2,43 [2,09 ; 2,82]</strong>.</p>
+    </div>
+    <div class="encadre">
+      <p style="font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
+        Contraindre l'ordre 1 <strong>régularise la fonction entière</strong>, y compris à des ordres jamais supervisés.
+      </p>
+      <p style="margin-top:1em;font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
+        Le terme différentiel <strong>ne corrige pas une sortie</strong> — il <strong>restreint la classe de fonctions apprises</strong>.
+      </p>
+    </div>
+  </div>
+  <p class="legende"><strong>Une tentation refusée :</strong> ×2,43 (gamma) &gt; ×2,16 (delta), on aimerait dire que la méthode aide <em>davantage</em>
+     la dérivée non supervisée. Test apparié : <strong>+0,272 [−0,113 ; +0,631]</strong> — l'IC contient zéro, les deux ne sont pas distinguables.
+     Ce qui est établi, et qui suffit : le gain est <strong>du même ordre</strong>.</p>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">12</span></div>
+</section>
+
+<!-- 13 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 2 — conséquence pratique</span>Le gamma négatif disparaît</h2>
+  <div class="deux">
+    <figure><img src="../resultats/exp1_gamma_negatif.png" alt="Fraction de gamma négatif contre budget"></figure>
+    <div>
+      <table>
+        <tr><th>n = 16 384</th><th style="text-align:right">Γ &lt; 0</th><th style="text-align:right">γ min</th></tr>
+        <tr class="fort"><td class="twin">twin network</td><td class="num">0 % <span class="ic">[0 ; 0]</span></td><td class="num vert">+0,0018</td></tr>
+        <tr><td class="classique">réseau classique</td><td class="num">3,3 % <span class="ic">[0,4 ; 12,3]</span></td><td class="num classique">−0,0010</td></tr>
+      </table>
+      <p style="margin-top:1.4em">Le twin est à <strong>0 % de médiane dès n = 2048</strong> ; le classique reste positif à tous les budgets.</p>
+      <div class="encadre alerte" style="margin-top:1.4em">
+        <p><strong>Réserve à dire soi-même :</strong> le twin est <em>pire</em> à n = 128 et 256. À ces tailles le classique
+           est si sous-ajusté qu'il est quasi affine — son gamma est proche de zéro <strong>par défaut d'apprentissage</strong>,
+           pas par correction. La métrique n'est lisible qu'en régime convergé.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">13</span></div>
+</section>
+
+<!-- 14 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 3 — le test métier</span>En couverture, ça se traduit en argent</h2>
+  <figure><img src="../resultats/exp3_pnl_couverture.png" alt="Distribution du PnL résiduel à trois fréquences"></figure>
+  <div class="deux" style="margin-top:1.8vmin;align-items:start">
+    <table>
+      <tr><th>252 rebalancements</th><th style="text-align:right">VaR 99 %</th></tr>
+      <tr><td>delta analytique — <em>le plancher</em></td><td class="num">1,12 €</td></tr>
+      <tr class="fort"><td class="twin">twin network</td><td class="num twin">1,37 €</td></tr>
+      <tr><td class="classique">réseau classique</td><td class="num classique">2,42 €</td></tr>
+    </table>
+    <p class="legende" style="margin-top:0">On vend un call, on le couvre en delta sur 10 000 trajectoires. Les trois stratégies utilisent
+       les <strong>mêmes trajectoires</strong> et le <strong>même prix de vente analytique</strong> — sinon le PnL mélangerait erreur de pricing
+       et erreur de couverture. Le delta analytique n'est pas un concurrent : c'est <strong>l'erreur de discrétisation irréductible</strong>.</p>
+  </div>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">14</span></div>
+</section>
+
+<!-- 15 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Et un résultat contre-intuitif</span>Rebalancer plus souvent ne sauve pas un mauvais delta</h2>
+  <table>
+    <tr><th>fréquence</th><th style="text-align:right;text-transform:none">plancher (σ / VaR99)</th><th style="text-align:right">classique</th><th style="text-align:right">twin</th></tr>
+    <tr><td>12 / an</td><td class="num">1,92 € / 5,40 €</td><td class="num">×1,09 / ×1,07</td><td class="num">×1,01 / ×1,01</td></tr>
+    <tr><td>52 / an</td><td class="num">0,96 € / 2,66 €</td><td class="num">×1,37 / ×1,29</td><td class="num">×1,04 / ×1,02</td></tr>
+    <tr class="fort"><td>252 / an</td><td class="num">0,44 € / 1,12 €</td><td class="num classique">×2,37 / ×2,17</td><td class="num twin">×1,25 / ×1,23</td></tr>
+  </table>
+  <div class="encadre" style="margin-top:2.4vmin">
+    <p>À basse fréquence, <strong>l'erreur de discrétisation écrase tout</strong> et les trois stratégies se valent.
+       Quand elle s'effondre, <strong>la qualité du delta devient le facteur limitant</strong> — et c'est là que les deux modèles se séparent.</p>
+  </div>
+  <p class="legende">Les deux rapports sont donnés séparément : un multiplicateur unique serait ambigu, celui de l'écart-type
+     ne s'applique pas à la VaR, les distributions n'ayant pas la même forme.</p>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">15</span></div>
+</section>
+
+<!-- 16 -->
+<section class="slide" data-sect="Résultats">
+  <h2><span class="sur">Résultat 4</span>λ n'est pas un hyperparamètre à régler</h2>
+  <div class="deux large-gauche">
+    <div>
+      <p>Balayage sur <strong>trois ordres de grandeur</strong> (λ de 0 à 1000), quatre prédictions posées d'avance.</p>
+      <ul style="margin-top:1.2em">
+        <li class="oui"><strong>P3 vérifiée</strong> — la RMSE du delta s'améliore puis plafonne : ×0,55 [0,43 ; 0,78] puis ×1,03 [0,80 ; 1,12]</li>
+        <li class="oui"><strong>P4 vérifiée</strong> — le gamma négatif s'effondre : −0,195 [−0,265 ; −0,083], soit 22 % → 0 %</li>
+        <li class="non"><strong>P1 non concluante</strong> — la dégradation du niveau de prix attendue à grand λ n'atteint pas la significativité</li>
+      </ul>
+    </div>
+    <div class="encadre">
+      <p style="font-size:clamp(15px,2.4vmin,27px)"><strong>Au-delà de λ ≈ 0,5, plus rien ne bouge</strong> — ni le delta, ni le gamma. Ils saturent ensemble.</p>
+      <p style="margin-top:1em">Ce qui compte est de <strong>mettre</strong> un terme différentiel, <strong>pas de le doser</strong>.</p>
+      <p style="margin-top:1em;color:var(--encre2)">C'est un argument pratique fort : pas d'hyperparamètre délicat à calibrer produit par produit.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Résultats</span><span class="chiffre">16</span></div>
+</section>
+
+<!-- 17 -->
+<section class="slide" data-sect="Discussion">
+  <h2><span class="sur">Discussion</span>Ce que nous ne reproduisons pas</h2>
+  <div class="deux">
+    <div style="text-align:center">
+      <p class="legende" style="margin:0 0 .4em">l'article annonce</p>
+      <p class="grand classique">×100 à ×1000</p>
+      <p class="legende" style="margin-top:2.4em">nous mesurons</p>
+      <p class="grand twin">×5,4</p>
+      <p class="legende"><span class="ic">[4,0 ; 7,8]</span></p>
+    </div>
+    <div>
+      <p><strong>L'explication naturelle :</strong> notre problème est trop simple. En une dimension, un réseau ordinaire
+         interpole déjà bien — le terme différentiel n'a pas grand-chose à corriger.</p>
+      <div class="encadre" style="margin-top:1.6em">
+        <p><strong>L'argument de comptage de Huge &amp; Savine :</strong> en dimension d, un échantillon classique porte
+           <strong>1 scalaire</strong>, un échantillon différentiel en porte <strong>1 + d</strong>.</p>
+        <p style="margin-top:.8em">Il produit une prédiction claire, donc <strong>falsifiable</strong> :
+           <em>l'avantage du twin doit croître avec la dimension.</em></p>
+      </div>
+      <p style="margin-top:1.4em"><strong>Nous l'avons testée.</strong></p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Discussion</span><span class="chiffre">17</span></div>
+</section>
+
+<!-- 18 -->
+<section class="slide" data-sect="Discussion">
+  <h2><span class="sur">Discussion</span>Ce n'est pas la dimension qui compte</h2>
+  <div class="deux large-gauche">
+    <figure><img src="../resultats/exp4_dimension.png" alt="Montée en dimension : cinq paramètres et panier"></figure>
+    <div>
+      <table>
+        <tr><th>budget</th><th style="text-align:right">5 paramètres</th><th style="text-align:right">panier</th></tr>
+        <tr><td>512</td><td class="num">×1,42</td><td class="num">×1,31</td></tr>
+        <tr><td>2 048</td><td class="num">×1,47</td><td class="num">×1,28</td></tr>
+        <tr><td>8 192</td><td class="num">×2,00</td><td class="num">×1,32</td></tr>
+        <tr class="fort"><td>32 768</td><td class="num">×1,95</td><td class="num">×1,44</td></tr>
+      </table>
+      <p style="margin-top:1.2em">Le régime à 5 paramètres <strong>rattrape la 1D</strong> (×2,16) quand le budget monte :
+         croissance +0,53 <span class="ic">[+0,26 ; +0,91]</span>. Le panier, lui, reste plat.</p>
+      <p class="legende">Au plus gros budget, écart à la 1D : <strong>+0,32 [−0,27 ; +1,09]</strong> sur les 5 paramètres —
+         il <strong>contient zéro</strong> — contre <strong>+0,82 [+0,33 ; +1,58]</strong> sur le panier.</p>
+    </div>
+  </div>
+  <p class="legende"><strong>Même dimension, résultats opposés.</strong> Ce qui les sépare : cinq sensibilités
+     <strong>indépendantes</strong> d'un côté, cinq composantes <strong>quasi colinéaires</strong> de l'autre. La décroissance du premier
+     régime était <strong>pré-asymptotique</strong>, pas dimensionnelle.</p>
+  <div class="pied"><span class="sect">Discussion</span><span class="chiffre">18</span></div>
+</section>
+
+<!-- 19 -->
+<section class="slide" data-sect="Discussion">
+  <h2><span class="sur">Discussion</span>Deux explications testées : une écartée, une partiellement retenue</h2>
+  <div class="deux">
+    <div class="carte">
+      <h3 class="classique">La capacité du réseau — écartée</h3>
+      <p>Si les deux modèles butaient sur le même plafond d'approximation, le rapport se comprimerait
+         <strong>mécaniquement</strong> : on mesurerait une limite d'architecture en croyant mesurer la méthode.</p>
+      <p style="margin-top:.8em">Phase entière rejouée à <strong>128 neurones</strong> par couche — ×4 en largeur,
+         <strong>×16 en nombre de poids</strong> : ×1,54 et ×1,38, et la croissance avec le budget se réplique
+         (+0,63 <span class="ic">[+0,29 ; +0,99]</span>).</p>
+      <p style="margin-top:.8em"><strong>Rien de tout cela n'est un artefact de capacité.</strong></p>
+    </div>
+    <div class="carte">
+      <h3 class="twin">La colinéarité des dérivées — corroborée</h3>
+      <p class="mono" style="font-size:.82em;margin:.4em 0 .8em">∂Y/∂Sᵢ(0) = e<sup>−rT</sup>·1<sub>{A(T)&gt;K}</sub>·Sᵢ(T)/(d·Sᵢ(0))</p>
+      <p>Les 5 composantes partagent <strong>le même indicateur</strong> et, si les actifs sont corrélés, des rapports
+         Sᵢ(T)/Sᵢ(0) très semblables. <strong>Le gradient pointe presque toujours dans la même direction</strong> —
+         l'information effective est bien inférieure à 1 + d.</p>
+      <p style="margin-top:.8em"><strong>Prédiction posée avant de regarder :</strong> le rapport doit croître quand ρ décroît.</p>
+    </div>
+  </div>
+  <div class="deux" style="margin-top:2vmin">
+    <table>
+      <tr><th style="text-transform:none;font-size:1.15em">ρ</th><th style="text-align:right">rapport de précision</th></tr>
+      <tr><td>0,00</td><td class="num">×1,41 <span class="ic">[1,34 ; 1,49]</span></td></tr>
+      <tr><td>0,50</td><td class="num">×1,33 <span class="ic">[1,29 ; 1,39]</span></td></tr>
+      <tr><td>0,90</td><td class="num">×1,25 <span class="ic">[1,17 ; 1,33]</span></td></tr>
+    </table>
+    <div class="encadre">
+      <p>Différence appariée ρ=0 vs ρ=0,9 : <strong class="vert">+0,164 [+0,053 ; +0,275]</strong> — <strong>hypothèse corroborée</strong>.</p>
+      <p style="margin-top:.8em">Ce qui la renforce le plus n'est pas ce chiffre mais le <strong>contraste entre les deux régimes</strong> :
+         le seul des deux qui décroît durablement est celui dont les dérivées sont <strong>redondantes</strong>.</p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Discussion</span><span class="chiffre">19</span></div>
+</section>
+
+<!-- 20 -->
+<section class="slide" data-sect="Limites">
+  <h2><span class="sur">Limites</span>Ce que ce travail ne dit pas</h2>
+  <ul>
+    <li><strong>La dimension ne monte qu'à 5.</strong> Huge &amp; Savine travaillent sur des produits bien plus gros et
+        path-dependent. <strong>Rien ici ne dit ce qui se passe à d = 20.</strong></li>
+    <li><strong>La lecture par la redondance des dérivées n'est pas démontrée.</strong> Trois mesures concordent avec elle ;
+        aucune ne mesure directement le <strong>rang effectif du gradient</strong>. C'est faisable sans réentraîner — c'est la
+        première chose à faire pour qui reprend ce travail.</li>
+    <li><strong>Le régime à 5 paramètres n'est convergé qu'aux deux plus gros budgets</strong>, et l'intervalle
+        [−0,27 ; +1,09] reste large. Un budget de plus l'aurait resserré.</li>
+    <li><strong>Sous n = 256, l'avantage n'est pas établi</strong> — les deux modèles échouent, et le twin est parfois pire.</li>
+    <li><strong>Près de l'échéance le modèle décroche</strong> : √τ a une dérivée infinie en 0, le delta y tend vers une marche
+        d'escalier qu'un réseau lisse ne peut que lisser. C'est là que se loge l'essentiel de l'erreur de couverture résiduelle.</li>
+    <li><strong>L'expérience de couverture repose sur 5 graines d'entraînement</strong> — le maillon faible actuel, que nous
+        déclarons plutôt que de le corriger : l'écart mesuré (2,42 € contre 1,37 €) n'est pas à la limite de la significativité.</li>
+    <li><strong>Le twin ne rend pas la couverture parfaite</strong>, il en réduit la dégradation.</li>
+  </ul>
+  <div class="pied"><span class="sect">Limites</span><span class="chiffre">20</span></div>
+</section>
+
+<!-- 21 -->
+<section class="slide" data-sect="Conclusion">
+  <h2><span class="sur">Conclusion</span>En trois phrases</h2>
+  <div class="encadre alerte">
+    <p style="font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
+      <strong>1.</strong> Fournir les dérivées comme labels <strong>ne fait pas gagner les ordres de grandeur annoncés</strong> —
+      ×5,4 et non ×1000 — et ce qui gouverne le gain n'est pas la dimension mais le nombre d'informations
+      <strong>distinctes</strong> que porte le gradient.
+    </p>
+  </div>
+  <div class="encadre" style="margin-top:2vmin">
+    <p style="font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
+      <strong>2.</strong> Mais cela rend les <strong>Grecques exploitables</strong> là où un réseau ordinaire produit des convexités
+      négatives — et en couverture, cela <strong>divise par deux la perte extrême</strong>. C'est le seul test qu'un desk reconnaîtrait.
+    </p>
+  </div>
+  <div class="encadre" style="margin-top:2vmin;border-left-color:var(--vert);background:#eef7f1">
+    <p style="font-size:clamp(15px,2.5vmin,28px);line-height:1.4">
+      <strong>3.</strong> Et cette qualité <strong>s'étend à une dérivée qu'on n'entraîne jamais</strong>. Le terme différentiel
+      ne corrige pas une sortie : <strong>il restreint la classe de fonctions apprises.</strong>
+    </p>
+  </div>
+  <p class="legende" style="margin-top:2.4vmin">Nous n'avons pas retrouvé le résultat central de l'article. Deux attitudes étaient possibles :
+     chercher la configuration qui le ferait apparaître, ou construire le protocole le plus capable de nous contredire et rapporter ce qu'il donne.
+     Le second choix nous a coûté deux fois : il a démenti notre hypothèse dimensionnelle, puis il a montré que notre lecture de ce démenti
+     était elle-même trop grossière — nous lisions une moyenne comme si elle décrivait chaque budget.
+     <strong>Un protocole reproductible ne protège pas des erreurs d'interprétation ; il rend possible de les trouver.</strong></p>
+  <div class="pied"><span class="sect">Conclusion</span><span class="chiffre">21</span></div>
+</section>
+
+<!-- 22 — backup -->
+<section class="slide" data-sect="Annexe">
+  <h2><span class="sur">Diapositive de réserve</span>Les questions attendues</h2>
+  <div class="deux">
+    <div>
+      <p><strong>« Le twin ne gagne-t-il pas juste parce qu'il s'entraîne plus longtemps ? »</strong><br>
+      <span style="color:var(--encre2)">Non — le budget est en pas de gradient, et le nombre de pas jusqu'aux poids retenus est journalisé dans chaque CSV.</span></p>
+      <p><strong>« Votre baseline n'est-elle pas volontairement affaiblie ? »</strong><br>
+      <span style="color:var(--encre2)">Le contraire : elle est avantagée (labels différentiels pour la sélection de modèle). Contrôle bloquant à 1e-12, écart nul sur 20 graines.</span></p>
+      <p><strong>« Pourquoi une seule trajectoire par point ? »</strong><br>
+      <span style="color:var(--encre2)">Le label est non biaisé ; moyenner coûterait autant pour moins de points, ce qui inverse le but de la méthode.</span></p>
+    </div>
+    <div>
+      <p><strong>« Le gamma s'améliore sans être dans la loss — vraiment ? »</strong><br>
+      <span style="color:var(--encre2)"><span class="mono">_perte_composite</span> ne reçoit que <span class="mono">y</span> et <span class="mono">dydx</span> ; les labels sont des dérivées premières. Le gamma sort d'un double autodiff à l'évaluation.</span></p>
+      <p><strong>« ×2,16, c'est peu. »</strong><br>
+      <span style="color:var(--encre2)">En RMSE oui. En argent, la VaR 99 % passe de 2,42 € à 1,37 € pour un plancher à 1,12 € — la baseline <strong>double</strong> la perte extrême. Et elle produit des gammas négatifs, ce qui la rend rejetable indépendamment de toute RMSE.</span></p>
+      <p><strong>« Pourquoi ne retrouvez-vous pas le facteur 1000 ? »</strong><br>
+      <span style="color:var(--encre2)">Nous ne le savons pas. Ce que nous savons : ce n'est pas une affaire de dimension mais de <strong>redondance des dérivées</strong>. Même notre meilleur régime plafonne autour de ×2, et rien dans nos données ne suggère où un facteur cent apparaîtrait. <strong>Nous disons ce que nous ne savons pas.</strong></span></p>
+    </div>
+  </div>
+  <div class="pied"><span class="sect">Annexe</span><span class="chiffre">22</span></div>
+</section>
+
+</div>
+<div id="aide">← → naviguer · <b>F</b> plein écran · <b>P</b> imprimer</div>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var jauge  = document.getElementById('jauge');
+  var aide   = document.getElementById('aide');
+  var i = 0;
+
+  function afficher(n, pousserHash){
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function(s, k){ s.classList.toggle('actif', k === i); });
+    jauge.style.width = ((i + 1) / slides.length * 100) + '%';
+    if (pousserHash !== false) history.replaceState(null, '', '#' + (i + 1));
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case ' ': case 'PageDown':
+        e.preventDefault(); afficher(i + 1); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp':
+        e.preventDefault(); afficher(i - 1); break;
+      case 'Home': e.preventDefault(); afficher(0); break;
+      case 'End':  e.preventDefault(); afficher(slides.length - 1); break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen();
+        break;
+      case 'p': case 'P': window.print(); break;
+    }
+  });
+
+  // Clic : moitié droite -> suivant, moitié gauche -> précédent.
+  document.addEventListener('click', function(e){
+    if (e.target.closest('a')) return;
+    afficher(e.clientX > window.innerWidth / 2 ? i + 1 : i - 1);
+  });
+
+  // Le numéro de diapo vit dans l'URL : on peut ouvrir le diaporama
+  // directement sur une diapo, et revenir dessus après un rechargement.
+  window.addEventListener('hashchange', function(){
+    var n = parseInt((location.hash || '').slice(1), 10);
+    if (!isNaN(n) && n - 1 !== i) afficher(n - 1, false);
+  });
+
+  var depart = parseInt((location.hash || '').slice(1), 10);
+  afficher(isNaN(depart) ? 0 : depart - 1, false);
+  setTimeout(function(){ aide.style.display = 'none'; }, 6000);
+})();
+</script>
+</body>
+</html>
