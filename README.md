@@ -27,7 +27,7 @@ Chaque projet est conçu avec une approche rigoureuse : de la théorie mathémat
     *   **Modélisation** : Réseau Feed-Forward sous `PyTorch` avec analyse par **Moneyness** ($S/K$).
     *   **Validation** : Analyse des résidus et benchmark de performance (Vitesse vs Précision).
 *   **Résultat** : Une précision de pricing quasi-analytique avec un gain de temps de calcul significatif pour les simulations de masse.
-*   **[Lien vers le Notebook](./Deep_Pricing_Black_Scholes_NN_PERSO.ipynb)**
+*   **[Lien vers le Notebook](./Deep_Pricing_Black_Scholes_NN.ipynb)**
 
 ---
 
